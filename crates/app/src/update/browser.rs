@@ -81,6 +81,7 @@ impl App {
                             || self.folder_dialog.is_some()
                             || self.command_palette.is_some()
                             || self.worktree_dialog.is_some()
+                            || self.rebuild.confirming()
                             || self.dashboard
                             || self.pane_letters
                             || self.env_dialog.is_some()

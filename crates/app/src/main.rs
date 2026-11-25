@@ -81,6 +81,7 @@ mod notifications;
 mod plugins;
 mod pointer;
 mod preview;
+mod rebuild;
 mod restore;
 mod right_click;
 mod session;
@@ -314,6 +315,8 @@ struct App {
     command_palette: Option<view::palette::Palette>,
     /// The new worktree dialog, while it's open.
     worktree_dialog: Option<view::worktree_dialog::WorktreeDialog>,
+    /// Rebuilding from source: the build's progress and the restart dialog.
+    rebuild: view::rebuild::Rebuild,
     /// The workspace environment dialog, while it's open.
     env_dialog: Option<view::env_dialog::EnvDialog>,
     /// Each terminal's text file in the scrollback folder, written on quit for the final save
@@ -565,6 +568,7 @@ impl App {
             folder_dialog: None,
             command_palette: None,
             worktree_dialog: None,
+            rebuild: view::rebuild::Rebuild::default(),
             startup_input: BTreeMap::new(),
             env_dialog: None,
             scrollback_files: BTreeMap::new(),
@@ -722,7 +726,7 @@ impl App {
             Message::SessionStarted(id, started) => self.session_started(id, &started),
             Message::StartHidden => self.start_hidden(),
             Message::View(id, event) => self.view_event(id, event),
-            Message::Paste(id, Some(text)) => self.paste(id, text),
+            Message::Paste(id, Some(text)) => self.paste_from_clipboard(id, text),
             Message::Paste(_, None) => Task::none(),
 
             Message::ConfigChanged => self.config_changed(),
@@ -734,6 +738,7 @@ impl App {
             Message::IconPicker(message) => self.icon_picker_update(message),
             Message::Palette(message) => self.palette_update(message),
             Message::Worktree(message) => self.worktree_update(message),
+            Message::Rebuild(message) => self.rebuild_update(message),
             Message::Dashboard(message) => self.dashboard_update(message),
             Message::Env(message) => self.env_update(message),
             Message::PaneLetter(letter) => self.pane_letter(letter),
@@ -746,13 +751,7 @@ impl App {
             Message::WindowOpened(id) => self.window_opened(id),
             Message::Window(op) => self.window_op(op),
             Message::WindowResized(id, size) => self.window_resized(id, size),
-            Message::WindowMoved(id, at) => {
-                if let Some(win) = self.wins.get_mut(&id) {
-                    win.position = Some(at);
-                    self.session_dirty = true;
-                }
-                Task::none()
-            }
+            Message::WindowMoved(id, at) => self.window_moved(id, at),
             Message::WindowFocused(id, focused) => self.set_window_focused(id, focused),
             Message::Maximized(id, maximized) => {
                 if let Some(win) = self.wins.get_mut(&id) {
@@ -1042,6 +1041,7 @@ impl App {
             || self.folder_dialog.is_some()
             || self.command_palette.is_some()
             || self.worktree_dialog.is_some()
+            || self.rebuild.confirming()
             || self.dashboard
             || self.pane_letters
             || self.env_dialog.is_some()

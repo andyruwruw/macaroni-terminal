@@ -24,6 +24,9 @@ use crate::{App, DEFAULT_WINDOW_SIZE, Win, native_handle, window_settings};
 /// every window: over its title bar, near the left.
 const DROP_GRAB: iced::Point = iced::Point::new(120.0, 16.0);
 
+/// Where Windows moves a minimized window's top-left corner, in physical pixels on both axes.
+const MINIMIZED_AT: f32 = -32000.0;
+
 /// The most of a terminal's text kept across a restart, from its end.
 const SCROLLBACK_KEPT_BYTES: usize = 1 << 20;
 
@@ -217,11 +220,33 @@ impl App {
         }
     }
 
-    /// Remembers a window's new size, then asks whether it's now maximized.
+    /// Remembers where a window moved to, unless that's where Windows parks it while minimized.
+    pub(crate) fn window_moved(&mut self, id: window::Id, at: iced::Point) -> Task<Message> {
+        let scale = self.ui_scale();
+        let Some(win) = self.wins.get_mut(&id) else {
+            return Task::none();
+        };
+        // `at` is in iced's logical pixels; the parking spot is in physical ones. Kept, it
+        // would restore the window off screen.
+        let to_physical = win.scale * scale;
+        if at.x * to_physical <= MINIMIZED_AT + 1.0 && at.y * to_physical <= MINIMIZED_AT + 1.0 {
+            return Task::none();
+        }
+        win.position = Some(at);
+        self.session_dirty = true;
+        Task::none()
+    }
+
+    /// Remembers a window's new size, then asks whether it's now maximized. Minimizing resizes
+    /// it to nothing (and on Windows to not maximized), which isn't kept: saved, the next start
+    /// would open a window only as big as its title bar buttons.
     pub(crate) fn window_resized(&mut self, id: window::Id, size: Size) -> Task<Message> {
         let Some(win) = self.wins.get_mut(&id) else {
             return Task::none();
         };
+        if size.width <= 0.0 || size.height <= 0.0 {
+            return Task::none();
+        }
         win.size = size;
         self.session_dirty = true;
         window::is_maximized(id).map(move |maximized| Message::Maximized(id, maximized))
@@ -271,6 +296,12 @@ impl App {
         {
             return self.apply(Command::CloseWindow(win.model));
         }
+        self.save_and_exit()
+    }
+
+    /// Saves every window's session and scrollback, then quits, as the last window's close
+    /// button does.
+    pub(crate) fn save_and_exit(&mut self) -> Task<Message> {
         self.write_scrollback();
         self.save_session(true);
         self.exit()

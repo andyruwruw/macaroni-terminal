@@ -5,13 +5,13 @@
 //!   the bundled ConPTY on Windows, and third-party licenses. `macaroni-cli` ships alongside.
 //!   Chromium's runtime isn't bundled: the app downloads it when asked.
 //! - `dev`: debug build, rebuilt and restarted on every save (see `dev.rs`).
-//! - `install`: `bundle`, then install it as the everyday macaroni and start it (see
-//!   `install.rs`).
+//! - `rebuild`: `bundle`, then install it as the everyday macaroni and start it (see
+//!   `rebuild.rs`).
 
 /// `cargo xtask dev`: the rebuild-and-restart loop.
 mod dev;
-/// `cargo xtask install`: install the bundle and start it.
-mod install;
+/// `cargo xtask rebuild`: install the bundle and start it.
+mod rebuild;
 /// CMake and Ninja, downloaded when missing.
 mod tools;
 
@@ -27,11 +27,13 @@ const BUNDLE_ID: &str = "dev.macaroni.terminal";
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let result = match args.next().as_deref() {
-        Some("bundle") => bundle().map(|path| println!("bundled: {}", path.display())),
+        Some("bundle") => bundle(false).map(|path| println!("bundled: {}", path.display())),
         Some("dev") => dev::run(&root()),
-        Some("install") => install::run(&root(), args),
+        Some("rebuild") => rebuild::run(&root(), args),
         _ => {
-            eprintln!("usage: cargo xtask bundle | dev | install [--no-build | --uninstall]");
+            eprintln!(
+                "usage: cargo xtask bundle | dev | rebuild [--no-build | --build-only | --uninstall]"
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -188,10 +190,19 @@ fn visual_studio_cmake() -> Option<PathBuf> {
 /// `cargo xtask bundle`: builds `macaroni` and `macaroni-cli` in release, then lays out the
 /// package and returns its path: `target/release/bundle/macaroni.app` on macOS, else
 /// `target/release/dist/macaroni`. The output directory is deleted and recreated each time.
-fn bundle() -> Result<PathBuf, String> {
+///
+/// With `source`, the app is built knowing this checkout (`MACARONI_SOURCE`), which gives it
+/// "Rebuild from source"; release builds leave it out.
+fn bundle(source: bool) -> Result<PathBuf, String> {
     let root = root();
     trim(&root, "release")?;
-    let status = cargo()?
+    let mut cargo = cargo()?;
+    if source {
+        cargo.env("MACARONI_SOURCE", &root);
+    } else {
+        cargo.env_remove("MACARONI_SOURCE");
+    }
+    let status = cargo
         .current_dir(&root)
         .args([
             "build",

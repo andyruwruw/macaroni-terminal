@@ -146,7 +146,7 @@ impl Marks {
         let open = |uri: String| format!("\x1b]8;id=mcr{};{uri}\x07", self.seq).into_bytes();
         let close = b"\x1b]8;;\x07".to_vec();
         match mark {
-            Mark::Prompt => {
+            Mark::Prompt { .. } => {
                 let uri = match self.exit.take() {
                     Some(code) => format!("{}prompt:{code}", crate::emulator::MARK_PREFIX),
                     None => format!("{}prompt", crate::emulator::MARK_PREFIX),
@@ -219,6 +219,9 @@ pub struct Session {
     /// Set by the reader thread from the shell's marks: on at the prompt's end (OSC 133 `B`),
     /// off at anything else, so it's on while the shell's line editor has the input.
     at_prompt: Arc<AtomicBool>,
+    /// Set by the reader thread from each prompt's mark (OSC 133 `A`): whether that shell bound
+    /// [`crate::shell::PASTE_KEY`].
+    pastes_itself: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -337,6 +340,7 @@ impl Session {
         }
 
         let at_prompt = Arc::new(AtomicBool::new(false));
+        let pastes_itself = Arc::new(AtomicBool::new(false));
         {
             let emulator = emulator.clone();
             let dirty = dirty.clone();
@@ -345,6 +349,7 @@ impl Session {
             let triggers = triggers.clone();
             let tmux_slot = tmux.clone();
             let at_prompt = at_prompt.clone();
+            let pastes_itself = pastes_itself.clone();
             thread::Builder::new()
                 .name("pty-reader".into())
                 .spawn(move || {
@@ -388,10 +393,15 @@ impl Session {
                                             use crate::osc::Mark;
                                             quiet.push((
                                                 at,
-                                                matches!(mark, Mark::Prompt | Mark::Command),
+                                                matches!(mark, Mark::Prompt { .. } | Mark::Command),
                                             ));
                                             if mark == Mark::Output {
                                                 starts.push(at);
+                                            }
+                                            // Each prompt says again, so a shell started inside
+                                            // this one without the binding (over SSH) clears it.
+                                            if let Mark::Prompt { paste_key } = mark {
+                                                pastes_itself.store(paste_key, Ordering::Relaxed);
                                             }
                                             at_prompt
                                                 .store(mark == Mark::Command, Ordering::Relaxed);
@@ -503,6 +513,7 @@ impl Session {
             triggers,
             tmux,
             at_prompt,
+            pastes_itself,
         })
     }
 
@@ -619,6 +630,14 @@ impl Session {
         Some(arrow.repeat(moves.unsigned_abs() as usize))
     }
 
+    /// The key to send instead of the clipboard's text, for the shell to read the clipboard
+    /// itself ([`crate::shell::PASTE_KEY`]); `None` unless the shell is at a prompt that said it
+    /// has the key bound.
+    pub fn clipboard_paste_key(&self) -> Option<&'static [u8]> {
+        (self.at_prompt.load(Ordering::Relaxed) && self.pastes_itself.load(Ordering::Relaxed))
+            .then_some(crate::shell::PASTE_KEY)
+    }
+
     /// See [`Emulator::hyperlink_at`].
     pub fn hyperlink_at(&self, at: GridPoint) -> Option<String> {
         self.emulator.lock().hyperlink_at(at)
@@ -664,7 +683,7 @@ mod tests {
         let mut marks = super::Marks::default();
         // A prompt redrawn with no command (D without C) reports nothing.
         assert!(marks.next(Mark::Finished(Some(0))).1.is_none());
-        let (link, _) = marks.next(Mark::Prompt);
+        let (link, _) = marks.next(Mark::Prompt { paste_key: false });
         assert!(
             String::from_utf8(link)
                 .unwrap()
@@ -677,7 +696,7 @@ mod tests {
             event,
             Some(super::SessionEvent::CommandFinished { exit: Some(3), .. })
         ));
-        let (link, _) = marks.next(Mark::Prompt);
+        let (link, _) = marks.next(Mark::Prompt { paste_key: false });
         assert!(
             String::from_utf8(link)
                 .unwrap()
@@ -901,5 +920,138 @@ mod tests {
                 session.all_text()
             );
         }
+    }
+
+    /// Git Bash at its prompt offers the paste key, and the key inserts the clipboard's text
+    /// (here a file standing in for it) at the cursor, without Windows line endings.
+    #[test]
+    #[cfg(windows)]
+    fn git_bash_pastes_on_its_key() {
+        let Some(bash) = crate::shell::git_bash() else {
+            return;
+        };
+        let clip = std::env::temp_dir().join(format!("macaroni-paste-{}.txt", std::process::id()));
+        std::fs::write(&clip, "printf 'got:%s|' \"$X\" 'héllo ✓'\r\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let session = Session::spawn(
+            SessionConfig {
+                source: crate::Source::Local,
+                program: Some(bash.to_string_lossy().into_owned()),
+                args: vec!["--norc".into(), "--noprofile".into(), "-i".into()],
+                cwd: None,
+                size: GridSize {
+                    cols: 100,
+                    rows: 24,
+                    cell_width: 8,
+                    cell_height: 16,
+                },
+                scrollback: 100,
+                env: Vec::new(),
+                colors: None,
+                cursor: CursorShape::Block,
+                triggers: None,
+            },
+            move |event| {
+                let _ = tx.send(event);
+            },
+        )
+        .expect("spawn");
+        let wait_for = |done: &dyn Fn() -> bool, what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !done() {
+                assert!(Instant::now() < deadline, "{what}:\n{}", session.all_text());
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        wait_for(&|| session.clipboard_paste_key().is_some(), "no paste key");
+        let path = clip.to_string_lossy().replace('\\', "/");
+        session.write(format!("__mcr_clip='{path}'\r").as_bytes());
+        // The command runs (no key) and the next prompt offers it again.
+        let finished = Instant::now() + Duration::from_secs(30);
+        while !matches!(
+            rx.recv_timeout(Duration::from_millis(100)),
+            Ok(SessionEvent::CommandFinished { .. })
+        ) {
+            assert!(
+                Instant::now() < finished,
+                "never ran:
+{}",
+                session.all_text()
+            );
+        }
+        wait_for(
+            &|| session.clipboard_paste_key().is_some(),
+            "no second prompt",
+        );
+        session.write(b"X=1; ");
+        session.write(session.clipboard_paste_key().unwrap());
+        session.write(b"\r");
+        wait_for(
+            &|| session.all_text().contains("got:1|got:héllo ✓|"),
+            "the paste didn't run",
+        );
+        session.write(b"exit\r");
+        let _ = std::fs::remove_file(clip);
+    }
+
+    /// Git Bash saves each command to its history file as it runs, since closing the terminal
+    /// ends it without the save bash makes on `exit`.
+    #[test]
+    #[cfg(windows)]
+    fn git_bash_saves_history_as_it_goes() {
+        let Some(bash) = crate::shell::git_bash() else {
+            return;
+        };
+        let file = std::env::temp_dir().join(format!("macaroni-history-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let (tx, rx) = mpsc::channel();
+        let session = Session::spawn(
+            SessionConfig {
+                source: crate::Source::Local,
+                program: Some(bash.to_string_lossy().into_owned()),
+                args: vec!["--norc".into(), "--noprofile".into(), "-i".into()],
+                cwd: None,
+                size: GridSize {
+                    cols: 100,
+                    rows: 24,
+                    cell_width: 8,
+                    cell_height: 16,
+                },
+                scrollback: 100,
+                env: vec![("HISTFILE".into(), file.to_string_lossy().into_owned())],
+                colors: None,
+                cursor: CursorShape::Block,
+                triggers: None,
+            },
+            move |event| {
+                let _ = tx.send(event);
+            },
+        )
+        .expect("spawn");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut typed = false;
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "never ran:\n{}",
+                session.all_text()
+            );
+            if !typed && !session.all_text().trim().is_empty() {
+                session.write(b"echo macaroni-history\r");
+                typed = true;
+            }
+            // The prompt after the command is where the history is written.
+            if typed
+                && let Ok(SessionEvent::CommandFinished { .. }) =
+                    rx.recv_timeout(Duration::from_millis(100))
+            {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        drop(session);
+        let saved = std::fs::read_to_string(&file).unwrap_or_default();
+        let _ = std::fs::remove_file(&file);
+        assert!(saved.contains("echo macaroni-history"), "{saved:?}");
     }
 }

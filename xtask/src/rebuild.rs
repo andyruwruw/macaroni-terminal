@@ -1,5 +1,5 @@
-//! `cargo xtask install`: build the release bundle, install it as the everyday macaroni, and
-//! start it. `./install` (`install.cmd` on Windows) runs it.
+//! `cargo xtask rebuild`: build the release bundle, install it as the everyday macaroni, and
+//! start it. `./rebuild` (`rebuild.cmd` on Windows) runs it.
 //!
 //! macOS installs `macaroni.app` to `/Applications`; Windows installs the bundle folder to
 //! `%LOCALAPPDATA%\Programs\macaroni` with a Start menu shortcut. Settings and data live
@@ -17,7 +17,11 @@ use std::time::{Duration, Instant};
 /// How long a close request gets before the installed app is killed.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What `cargo xtask install` was asked to do.
+/// How long `--after` waits for the app to quit by itself, which includes its browsers
+/// closing.
+const AFTER_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// What `cargo xtask rebuild` was asked to do.
 #[derive(Default)]
 struct Options {
     /// Install the last bundle instead of building one (`--no-build`).
@@ -26,20 +30,31 @@ struct Options {
     uninstall: bool,
     /// Already running detached from a terminal inside macaroni (`--detached`, internal).
     detached: bool,
+    /// Only build the bundle, installing nothing (`--build-only`): the app's "Rebuild from
+    /// source" builds first and installs when the user restarts.
+    build_only: bool,
+    /// Wait for this process to exit before installing (`--after <pid>`): the app quits by
+    /// itself, saving every window, rather than being closed window by window.
+    after: Option<u32>,
 }
 
-/// Parses `args` (after `install`) and installs, or uninstalls. Closes and starts the installed
+/// Parses `args` (after `rebuild`) and installs, or uninstalls. Closes and starts the installed
 /// app, writes to its install folder, and on Windows its Start menu shortcut.
-pub fn run(root: &Path, args: impl Iterator<Item = String>) -> Result<(), String> {
+pub fn run(root: &Path, mut args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut options = Options::default();
-    for arg in args {
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--no-build" => options.no_build = true,
             "--uninstall" => options.uninstall = true,
             "--detached" => options.detached = true,
+            "--build-only" => options.build_only = true,
+            "--after" => {
+                let pid = args.next().and_then(|pid| pid.parse().ok());
+                options.after = Some(pid.ok_or("--after needs a process id")?);
+            }
             _ => {
                 return Err(format!(
-                    "unknown option {arg}; usage: install [--no-build | --uninstall]"
+                    "unknown option {arg}; usage: rebuild [--no-build | --build-only | --uninstall]"
                 ));
             }
         }
@@ -48,7 +63,10 @@ pub fn run(root: &Path, args: impl Iterator<Item = String>) -> Result<(), String
         return detached(&options, root);
     }
     if !options.no_build && !options.uninstall {
-        crate::bundle()?;
+        crate::bundle(true)?;
+    }
+    if options.build_only {
+        return Ok(());
     }
     if std::env::var_os("MACARONI_SOCKET").is_some() {
         return hand_off(&options);
@@ -59,6 +77,9 @@ pub fn run(root: &Path, args: impl Iterator<Item = String>) -> Result<(), String
 /// Installs or uninstalls, now that nothing is left to build.
 fn step(options: &Options, root: &Path) -> Result<(), String> {
     let dest = dest()?;
+    if let Some(pid) = options.after {
+        wait_for_exit(&dest, pid);
+    }
     close(&dest)?;
     if options.uninstall {
         return uninstall(&dest);
@@ -71,9 +92,25 @@ fn step(options: &Options, root: &Path) -> Result<(), String> {
         ));
     }
     println!("Installing to {}", dest.display());
-    copy_bundle(&bundle, &dest)?;
+    let copied = copy_bundle(&bundle, &dest);
+    if copied.is_err() && options.after.is_none() {
+        return copied;
+    }
+    // The app quit for this, so it starts again even when the copy failed; the error still
+    // goes to the log.
     println!("Starting macaroni");
-    launch(&dest)
+    launch(&dest)?;
+    copied
+}
+
+/// Waits for process `pid`, running from `dest`, to exit, for up to [`AFTER_TIMEOUT`]; [`close`]
+/// then deals with anything left.
+fn wait_for_exit(dest: &Path, pid: u32) {
+    let pid = pid.to_string();
+    let deadline = Instant::now() + AFTER_TIMEOUT;
+    while Instant::now() < deadline && running(dest).contains(&pid) {
+        std::thread::sleep(Duration::from_millis(250));
+    }
 }
 
 /// Runs [`step`] in the detached process. On Windows its console closes when it ends, so it
@@ -94,7 +131,7 @@ fn detached(options: &Options, root: &Path) -> Result<(), String> {
 fn hand_off(options: &Options) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("finding xtask: {e}"))?;
     let mut command = Command::new(exe);
-    command.args(["install", "--no-build", "--detached"]);
+    command.args(["rebuild", "--no-build", "--detached"]);
     if options.uninstall {
         command.arg("--uninstall");
     }
@@ -138,7 +175,7 @@ fn dest() -> Result<PathBuf, String> {
         let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA isn't set")?;
         Ok(Path::new(&local).join("Programs").join("macaroni"))
     } else {
-        Err("install supports macOS and Windows".into())
+        Err("rebuild supports macOS and Windows".into())
     }
 }
 

@@ -60,7 +60,21 @@ impl App {
         Task::batch(tasks)
     }
 
-    /// Pastes clipboard text into a terminal, bracketed if the program asked for that.
+    /// Pastes what was read from the clipboard into a terminal. A Git Bash at its prompt gets the
+    /// key that has it read the clipboard itself (see `macaroni_term::shell::PASTE_KEY`), since
+    /// text typed into it arrives at about ten characters a second; anything else gets the text.
+    pub(crate) fn paste_from_clipboard(&mut self, id: SessionId, text: String) -> Task<Message> {
+        if let Some(key) = self
+            .running
+            .get(&id)
+            .and_then(|r| r.session.clipboard_paste_key())
+        {
+            return self.view_event(id, ViewEvent::Write(key.to_vec()));
+        }
+        self.paste(id, text)
+    }
+
+    /// Pastes text into a terminal, bracketed if the program asked for that.
     pub(crate) fn paste(&mut self, id: SessionId, text: String) -> Task<Message> {
         let Some(modes) = self.running.get(&id).map(|r| r.snapshot.modes) else {
             return Task::none();
@@ -211,6 +225,7 @@ impl App {
                 session,
                 snapshot,
                 size: starting.size,
+                command: None,
             },
         );
         Task::none()
@@ -329,10 +344,16 @@ impl App {
             }
             SessionEvent::Notify(n) => self.attention(id, n.title, n.body),
             SessionEvent::CommandStarted(command) => {
+                if let Some(running) = self.running.get_mut(&id) {
+                    running.command = Some(command.clone());
+                }
                 self.record_command(id, command);
                 Task::none()
             }
             SessionEvent::CommandFinished { exit, elapsed } => {
+                if let Some(running) = self.running.get_mut(&id) {
+                    running.command = None;
+                }
                 // Codex never says it exited (Claude Code's `SessionEnd` does), so its agent
                 // ends with the command it ran as.
                 let mut cleared = Task::none();

@@ -9,7 +9,8 @@
 //! commands (OSC 133): for bash a `PROMPT_COMMAND` and `PS0` (plus `CHERE_INVOKING` for Git
 //! Bash), for zsh a `ZDOTDIR` whose `.zshenv` (`zshenv.zsh`) hands back to the user's own files
 //! after adding hooks, for PowerShell a script (`prompt.ps1`) run after the user's profile that
-//! wraps `prompt`. [`available`] feeds the app's new-tab menu. [`vscode`] lives here too because it's
+//! wraps `prompt`. Git Bash's integration also binds [`PASTE_KEY`] so a paste at its prompt
+//! skips typing the text in. [`available`] feeds the app's new-tab menu. [`vscode`] lives here too because it's
 //! the same "find a program on this machine" problem.
 
 use std::path::{Path, PathBuf};
@@ -30,7 +31,12 @@ pub struct ShellOption {
 /// Runs before every prompt. Bash builtins only: forking a process per prompt is slow under
 /// MSYS on Windows.
 ///
-/// First, Git Bash's prompt starts with a newline to set each prompt off from the output
+/// It appends the command just run to the history file (`history -a`), with `histappend` on so
+/// an `exit` adds to the file rather than overwriting it. Bash saves its history only when it
+/// exits by itself, and closing a terminal on Windows ends it without that, so otherwise every
+/// command typed in a tab that's closed, or open when macaroni quits, is lost.
+///
+/// Next, Git Bash's prompt starts with a newline to set each prompt off from the output
 /// above, which leaves a blank top line in a new terminal. For the first prompt only, a
 /// newline that comes before anything visible (after `\[...\]` escapes) is dropped; the next
 /// prompt restores it, unless the user changed `PS1` in between.
@@ -43,8 +49,20 @@ pub struct ShellOption {
 /// (OSC 133 `A`). Before all that, `PS1` gets OSC 133 `B` at its end, where the command line
 /// starts, unless it has it (a prompt rebuilt each time loses it and gets it back). [`BASH_PS0`]
 /// marks where each command's output starts.
-const BASH_PROMPT_COMMAND: &str = r#"__mcr_x=$?; [[ $PS1 == *'133;B'* ]] || PS1=$PS1'\[\e]133;B\a\]'; if [[ -z $__mcr_nl ]]; then __mcr_nl=1; __mcr_r=$PS1; while [[ $__mcr_r == '\['*'\]'* ]]; do __mcr_r=${__mcr_r#*'\]'}; done; if [[ $__mcr_r == '\n'* ]]; then __mcr_ps1=$PS1; PS1=${PS1%"$__mcr_r"}${__mcr_r#'\n'}; __mcr_short=$PS1; fi; elif [[ $__mcr_nl == 1 ]]; then __mcr_nl=2; [[ -n $__mcr_ps1 && $PS1 == "$__mcr_short" ]] && PS1=$__mcr_ps1; fi
-__mcr_d=$PWD; if [[ $__mcr_d =~ ^/([a-zA-Z])(/.*)?$ ]]; then __mcr_d="${BASH_REMATCH[1]^^}:${BASH_REMATCH[2]:-/}"; else __mcr_d=$(pwd -W 2>/dev/null || printf '%s' "$PWD"); fi; printf '\033]133;D;%s\007\033]7;file://%s/%s\007\033]133;A\007' "$__mcr_x" "${HOSTNAME:-localhost}" "${__mcr_d#/}""#;
+///
+/// While line editing is on, the first prompt also binds [`PASTE_KEY`] in every keymap to insert
+/// the clipboard (`/dev/clipboard`, Windows line endings dropped) at the cursor, and every
+/// prompt's `A` carries `macaroni_paste=1` to say the key is there. Typing a paste in is what's
+/// slow: Git Bash's console `select()` says no input is waiting when there is, and readline
+/// waits out its 100 ms timeout on every character, so 100 characters take about ten seconds.
+/// `__mcr_clip` names the file read, which the tests point at a file of their own.
+const BASH_PROMPT_COMMAND: &str = r#"__mcr_x=$?; [[ -o history ]] && history -a; [[ $PS1 == *'133;B'* ]] || PS1=$PS1'\[\e]133;B\a\]'; if [[ -z $__mcr_nl ]]; then __mcr_nl=1; shopt -s histappend; __mcr_r=$PS1; while [[ $__mcr_r == '\['*'\]'* ]]; do __mcr_r=${__mcr_r#*'\]'}; done; if [[ $__mcr_r == '\n'* ]]; then __mcr_ps1=$PS1; PS1=${PS1%"$__mcr_r"}${__mcr_r#'\n'}; __mcr_short=$PS1; fi; elif [[ $__mcr_nl == 1 ]]; then __mcr_nl=2; [[ -n $__mcr_ps1 && $PS1 == "$__mcr_short" ]] && PS1=$__mcr_ps1; fi
+__mcr_a=; if [[ -o emacs || -o vi ]]; then __mcr_a=';macaroni_paste=1'; if [[ -z $__mcr_pk ]]; then __mcr_pk=1; __mcr_clip=/dev/clipboard; __mcr_paste() { local t; IFS= read -rd '' t <"$__mcr_clip"; t=${t//$'\r'/}; READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}$t${READLINE_LINE:READLINE_POINT}; ((READLINE_POINT += ${#t})); }; for __mcr_m in emacs vi-insert vi-command; do bind -m $__mcr_m -x '"\e[1919~": __mcr_paste'; done; fi; fi
+__mcr_d=$PWD; if [[ $__mcr_d =~ ^/([a-zA-Z])(/.*)?$ ]]; then __mcr_d="${BASH_REMATCH[1]^^}:${BASH_REMATCH[2]:-/}"; else __mcr_d=$(pwd -W 2>/dev/null || printf '%s' "$PWD"); fi; printf '\033]133;D;%s\007\033]7;file://%s/%s\007\033]133;A%s\007' "$__mcr_x" "${HOSTNAME:-localhost}" "${__mcr_d#/}" "$__mcr_a""#;
+
+/// The key Git Bash's integration ([`BASH_PROMPT_COMMAND`]) binds to paste the clipboard: a
+/// function key code no keyboard sends, which ConPTY passes through unchanged.
+pub const PASTE_KEY: &[u8] = b"\x1b[1919~";
 
 /// Printed by bash after reading a command and before running it: OSC 133 `C`, where the
 /// command's output starts. With `PROMPT_COMMAND`'s `D` and `A` it brackets each command.

@@ -3,7 +3,8 @@
 //! Only with [`super::CUSTOM_FRAME`] (Windows) does `App::window` draw [`App::title_bar`] and
 //! `App::view` lay [`resize_edges`] over everything: without the system frame nothing else
 //! moves or resizes the window. The buttons send [`Message::Window`], which `update` turns into
-//! `iced::window` calls. The banners are the Git Bash offer (a row above the panes) and the
+//! `iced::window` calls; dev mode's rebuild button, left of the settings gear, is
+//! `view/rebuild.rs`'s. The banners are the Git Bash offer (a row above the panes) and the
 //! config error banner (floating over the panes' bottom edge, placed by `App::workspace_area`).
 
 use iced::widget::{Space, button, column, container, hover, mouse_area, row, text};
@@ -118,39 +119,39 @@ impl App {
         } else {
             (Icon::Maximize, MAXIMIZE_GLYPH)
         };
-        let bar: Element<'_, Message> = row![
-            grip,
-            caption_button(
+        let bar: Element<'_, Message> = row![grip]
+            // Dev mode's rebuild button, left of the gear.
+            .push(self.rebuild_button())
+            .push(caption_button(
                 c,
                 Icon::Settings,
                 SETTINGS_GLYPH,
-                Message::Action(Action::OpenSettings),
+                Some(Message::Action(Action::OpenSettings)),
                 Some(c.hover),
-            ),
-            caption_button(
+            ))
+            .push(caption_button(
                 c,
                 Icon::Minimize,
                 MINIMIZE_GLYPH,
-                Message::Window(WindowOp::Minimize),
+                Some(Message::Window(WindowOp::Minimize)),
                 Some(c.hover),
-            ),
-            caption_button(
+            ))
+            .push(caption_button(
                 c,
                 maximize,
                 maximize_size,
-                Message::Window(WindowOp::ToggleMaximize),
+                Some(Message::Window(WindowOp::ToggleMaximize)),
                 Some(c.hover),
-            ),
-            caption_button(
+            ))
+            .push(caption_button(
                 c,
                 Icon::Close,
                 CLOSE_GLYPH,
-                Message::Window(WindowOp::Close),
+                Some(Message::Window(WindowOp::Close)),
                 Some(c.close_hover),
-            ),
-        ]
-        .height(c.s.window.title_bar_height)
-        .into();
+            ))
+            .height(c.s.window.title_bar_height)
+            .into();
         let bar = container(bar)
             .width(Fill)
             .style(move |_| card_style(c.title_bar, 0.0));
@@ -300,19 +301,21 @@ fn sidebar_button<'a>(c: Chrome) -> Element<'a, Message> {
         .into()
 }
 
-/// A window button with `glyph` drawn `size` at the default caption icon size. `hover` is its
-/// hovered background; `None` lights it like other flat buttons.
-fn caption_button<'a>(
+/// A window button with `glyph` drawn `size` at the default caption icon size, sending
+/// `message` (`None` disables it, dimmed). `hover` is its hovered background; `None` lights it
+/// like other flat buttons.
+pub(super) fn caption_button<'a>(
     c: Chrome,
     glyph: Icon,
     size: f32,
-    message: Message,
+    message: Option<Message>,
     hover: Option<Color>,
 ) -> Element<'a, Message> {
     // The tuned sizes keep their proportions at any `caption_icon_size`.
     let size = size * c.s.window.caption_icon_size / CAPTION_DESIGN_SIZE;
-    button(container(icon(glyph, size, c.label)).center(Fill))
-        .on_press(message)
+    let color = if message.is_some() { c.label } else { c.muted };
+    button(container(icon(glyph, size, color)).center(Fill))
+        .on_press_maybe(message)
         .width(c.s.window.caption_button_width)
         .height(Fill)
         .style(move |_, status| match hover {

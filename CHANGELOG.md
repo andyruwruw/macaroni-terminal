@@ -4,6 +4,22 @@ All notable changes to macaroni are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- One-command install and update from a release: `irm …/install.ps1 | iex` on Windows, `curl -fsSL …/install.sh | sh` on macOS (see the README). Each checks the download against the release's new `SHA256SUMS`, installs without admin rights, and restarts a running macaroni with its session; on macOS the first launch no longer needs allowing in Privacy & Security.
+- Rebuild from source without leaving macaroni: in a build installed by `./rebuild`, Rebuild from source (command palette, `rebuild_from_source`) builds your checkout in the background at a lower priority, and the sidebar shows its progress. When it's ready, Restart lists the terminals still running a command before stopping them, then installs the build and restarts with your session. A failed build leaves the running app alone and shows its log.
+- Dev mode (Settings > General, `[developer] dev_mode`), on by default in builds made from a checkout: a button beside the title bar's settings gear rebuilds macaroni from that checkout, then offers to restart into the new build. It's dimmed while a build runs, or when the build doesn't know where its source is.
+
+### Changed
+
+- Building from source and installing is now `./rebuild` (`cargo xtask rebuild`), since `install.ps1` and `install.sh` install a release.
+
+### Fixed
+
+- Pasting at a Git Bash prompt is instant. It took about a second per ten characters, and long pastes never seemed to finish, because Git Bash reads typed input one character at a time with a delay on each. Git Bash started by macaroni now reads the clipboard itself when you paste at its prompt. Pasting into a program running in Git Bash is unchanged.
+- Git Bash keeps its command history (the up arrow) across tabs closing and macaroni restarting. Bash only saves it when it exits by itself, which a closed terminal on Windows never lets it do, so nothing typed was kept. Each command is now saved as it runs.
+- On Windows, macaroni no longer reopens as a window only as big as its title bar buttons. Quitting while it was minimized saved the minimized size.
+
 ## [0.1.0-alpha.4] - 2026-11-09
 
 Git, file, agent setup and command history tabs, tmux control mode, panel plugins, Codex support, screen readers and keyboard navigation, accessibility settings, macaroni's own SSH client, and sounds you can try before picking.
@@ -38,8 +54,8 @@ Git, file, agent setup and command history tabs, tmux control mode, panel plugin
 
 ### Fixed
 
-- Building from source no longer fills the disk: debug builds keep less debug info, and `cargo xtask dev` and `./install` clear their build folder once it's past 40 GB of old builds.
-- Building from source no longer needs CMake or Ninja installed: `./install` and `cargo xtask` use Visual Studio's copies, or download official, checksum-checked portable ones into `target/tools`.
+- Building from source no longer fills the disk: debug builds keep less debug info, and `cargo xtask dev` and `./rebuild` clear their build folder once it's past 40 GB of old builds.
+- Building from source no longer needs CMake or Ninja installed: `./rebuild` and `cargo xtask` use Visual Studio's copies, or download official, checksum-checked portable ones into `target/tools`.
 - Windows: dragging a window by its title bar no longer leaves it stuck to the cursor (snapping to the top half on the next click) or refusing to be dragged again after a quick click, and with several windows open each one is rescaled correctly when dragged to a monitor with a different scale.
 - A tab's menu no longer runs past its edge with a long workspace folder: the folder shows on its own line, cut from the start.
 - Split panes can be resized in the solid look again: the divider between panes had no width to grab.

@@ -47,16 +47,32 @@ This terminal seeks to provide that. Run your agent, dev server, code and browse
 
 ## Get started
 
-Download the zip for your platform from [Releases](https://github.com/andyruwruw/macaroni-terminal/releases). On Windows, unzip the `macaroni` folder anywhere and run `macaroni.exe`. On macOS, move `macaroni.app` to Applications. The builds aren't signed yet, so the first launch needs a click past a warning: on Windows choose More info > Run anyway; on macOS open it, then allow it in System Settings > Privacy & Security.
+Install or update with one command. On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/andyruwruw/macaroni-terminal/main/install.ps1 | iex
+```
+
+On macOS (Apple silicon), in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/andyruwruw/macaroni-terminal/main/install.sh | sh
+```
+
+Each downloads the newest release, checks it against the release's checksums, installs it (`%LOCALAPPDATA%\Programs\macaroni` with a Start menu shortcut and `macaroni-cli` on your `PATH`, or `/Applications`) and starts it, restarting a running macaroni with its session. Nothing needs admin rights, and the first launch has no warning to click past. Set `MACARONI_VERSION=0.1.0-alpha.4` for a particular version, or `MACARONI_UNINSTALL=1` to remove it (settings are kept).
+
+Or download the zip for your platform from [Releases](https://github.com/andyruwruw/macaroni-terminal/releases). On Windows, unzip the `macaroni` folder anywhere and run `macaroni.exe`. On macOS, move `macaroni.app` to Applications. The builds aren't signed yet, so the first launch needs a click past a warning: on Windows choose More info > Run anyway; on macOS open it, then allow it in System Settings > Privacy & Security.
 
 Or build and install from source, which needs [rustup](https://rustup.rs) plus the platform build tools (see [CONTRIBUTING.md](CONTRIBUTING.md#setup)):
 
 ```sh
-./install              # build, install, start; run again to update
-./install --uninstall  # remove the app (settings are kept)
+./rebuild              # build, install, start; run again to update
+./rebuild --uninstall  # remove the app (settings are kept)
 ```
 
-The same command works in macOS's Terminal and in PowerShell, cmd or Git Bash on Windows (`.\install` in PowerShell and cmd). It installs to `/Applications` on macOS, or `%LOCALAPPDATA%\Programs\macaroni` with a Start menu shortcut on Windows.
+An app installed this way can rebuild itself: Rebuild from source in the command palette builds your checkout in the background and offers to restart into it when it's done.
+
+The same command works in macOS's Terminal and in PowerShell, cmd or Git Bash on Windows (`.\rebuild` in PowerShell and cmd). It installs to `/Applications` on macOS, or `%LOCALAPPDATA%\Programs\macaroni` with a Start menu shortcut on Windows.
 
 Then hook up Claude Code and Codex from Settings > Integrations > Agents, or with:
 

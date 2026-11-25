@@ -154,6 +154,12 @@
 # code command is installed, else the system's text editor.
 # app = ""
 
+[developer]
+# Dev mode: a button beside the title bar's settings gear that rebuilds macaroni from the
+# checkout it was built from, and restarts into the new build. Unset, it's on for builds made
+# from a local checkout (./rebuild) and off for downloaded releases.
+# dev_mode = true
+
 [workspace_items]
 # What each workspace's row in the sidebar shows. Text settings are templates: placeholders in
 # braces are filled in, anything else shows as written, and a line that comes out empty is
@@ -361,7 +367,8 @@
 #          previous_prompt, next_prompt, copy_output, agent_dashboard, jump_to_pane,
 #          reopen_tab, save_scrollback, search_workspace, search_all, new_window,
 #          close_window, move_to_new_window, git_tab, focus_next_region,
-#          focus_previous_region, command_history, agent_setup, open_file.
+#          focus_previous_region, command_history, agent_setup, open_file,
+#          rebuild_from_source.
 #
 # "ctrl+shift+t" = "none"
 # "alt+t" = "new_tab"

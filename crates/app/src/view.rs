@@ -23,6 +23,7 @@ pub mod file_tree;
 pub mod git_tab;
 pub mod icon_picker;
 pub mod palette;
+pub mod rebuild;
 mod tmux_tab;
 pub mod worktree_dialog;
 
@@ -223,6 +224,7 @@ impl App {
         layers.extend(self.icon_picker_view());
         layers.extend(self.folder_dialog_view());
         layers.extend(self.worktree_dialog_view());
+        layers.extend(self.rebuild_dialog_view());
         layers.extend(self.env_dialog_view());
         layers.extend(self.dashboard_view());
         layers.extend(self.palette_view());

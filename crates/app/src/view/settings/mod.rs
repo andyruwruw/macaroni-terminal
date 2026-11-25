@@ -48,7 +48,7 @@ const BODY_SCROLL: &str = "settings-body";
 /// one live preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Section {
-    /// Restoring the session.
+    /// Restoring the session, and dev mode.
     #[default]
     General,
     /// The shell, SSH profiles, font, cursor, scrollback and mouse.

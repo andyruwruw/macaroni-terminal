@@ -379,6 +379,7 @@ impl App {
                 && self.folder_dialog.is_none()
                 && self.command_palette.is_none()
                 && self.worktree_dialog.is_none()
+                && !self.rebuild.confirming()
                 && !self.dashboard
                 && !self.pane_letters
                 && self.env_dialog.is_none()

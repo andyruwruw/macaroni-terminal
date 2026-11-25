@@ -61,6 +61,9 @@ pub enum Action {
     ReopenTab,
     /// Close the focused window and everything in it.
     CloseWindow,
+    /// Build macaroni from the checkout it came from in the background, or once that's built,
+    /// ask to restart into it (see `view/rebuild.rs`).
+    RebuildFromSource,
     /// Move the active workspace to a new window.
     WorkspaceToNewWindow,
     /// Save the focused terminal's text to a file.
@@ -219,6 +222,7 @@ pub fn action(name: &str) -> Option<Action> {
         "jump_to_pane" => return Some(Action::JumpToPane),
         "reopen_tab" => return Some(Action::ReopenTab),
         "close_window" => return Some(Action::CloseWindow),
+        "rebuild_from_source" => return Some(Action::RebuildFromSource),
         "move_to_new_window" => return Some(Action::WorkspaceToNewWindow),
         "save_scrollback" => return Some(Action::SaveScrollback),
         "search_workspace" => return Some(Action::SearchScrollback(false)),
@@ -324,6 +328,7 @@ pub const NAMES: &[&str] = &[
     "reset_zoom",
     "open_settings",
     "open_config",
+    "rebuild_from_source",
 ];
 
 /// `new_tab` as "New tab", `workspace_3` as "Workspace 3".

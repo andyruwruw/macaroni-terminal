@@ -13,7 +13,8 @@
 //! - OSC 7: `ESC ] 7 ; file://<host>/<path> BEL`, the shell's working directory.
 //! - OSC 133 (FinalTerm prompt marks): `A` a prompt starts, `B` the command line starts, `C` the
 //!   command's output starts, `D[;<exit code>]` the command finished. [`OscSniffer::feed_at`]
-//!   says where in the chunk each one ended, so the reader can mark that spot in the grid.
+//!   says where in the chunk each one ended, so the reader can mark that spot in the grid. Git
+//!   Bash's integration adds the option `macaroni_paste=1` to `A` ([`crate::shell::PASTE_KEY`]).
 //! - OSC 1337 `File=...:<base64>` (iTerm2): an inline image ([`crate::images`]), placed where
 //!   it ended in the chunk the same way.
 //!
@@ -56,7 +57,11 @@ pub enum OscEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     /// `A`: the prompt starts here.
-    Prompt,
+    Prompt {
+        /// The shell bound [`crate::shell::PASTE_KEY`] to paste the clipboard itself: the mark
+        /// carried the option `macaroni_paste=1`.
+        paste_key: bool,
+    },
     /// `B`: the prompt ends and the command line starts.
     Command,
     /// `C`: the command runs; its output starts here.
@@ -224,7 +229,9 @@ impl Perform for Collector {
             [b"99", metadata, payload @ ..] => self.kitty(metadata, payload),
             [b"133", kind, rest @ ..] => {
                 let mark = match *kind {
-                    b"A" => Mark::Prompt,
+                    b"A" => Mark::Prompt {
+                        paste_key: rest.contains(&&b"macaroni_paste=1"[..]),
+                    },
                     b"B" => Mark::Command,
                     b"C" => Mark::Output,
                     b"D" => Mark::Finished(
@@ -318,7 +325,7 @@ mod tests {
         assert_eq!(
             found,
             vec![
-                (8, OscEvent::Mark(Mark::Prompt)),
+                (8, OscEvent::Mark(Mark::Prompt { paste_key: false })),
                 (21, OscEvent::Mark(Mark::Output)),
                 (36, OscEvent::Mark(Mark::Finished(Some(2)))),
             ]
@@ -330,6 +337,10 @@ mod tests {
                 OscEvent::Mark(Mark::Finished(None)),
                 OscEvent::Mark(Mark::Command)
             ]
+        );
+        assert_eq!(
+            s.feed(b"\x1b]133;A;cl=m;macaroni_paste=1\x07"),
+            vec![OscEvent::Mark(Mark::Prompt { paste_key: true })]
         );
     }
 

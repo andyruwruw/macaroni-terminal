@@ -288,6 +288,7 @@ impl App {
                 session,
                 snapshot,
                 size,
+                command: None,
             },
         );
         Some(id)

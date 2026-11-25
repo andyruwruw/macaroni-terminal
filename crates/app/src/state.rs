@@ -19,6 +19,9 @@ pub(crate) struct Running {
     /// The grid size last sent to the PTY, so a view reporting the same size doesn't resize
     /// (and reflow) the shell again.
     pub(crate) size: GridSize,
+    /// The command running in it, from its shell's prompt marks: set when one starts, cleared
+    /// when it finishes. `None` at a prompt, and always for shells that don't mark prompts.
+    pub(crate) command: Option<String>,
 }
 
 /// A terminal whose shell is being started off the UI thread ([`crate::message::Started`]).

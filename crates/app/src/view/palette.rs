@@ -477,6 +477,8 @@ impl App {
         };
         let mut items: Vec<Item> = keymap::NAMES
             .iter()
+            // Only builds that know their checkout can rebuild from it.
+            .filter(|&&name| name != "rebuild_from_source" || crate::rebuild::source().is_some())
             .map(|&name| Item {
                 target: Target::Action(name),
                 label: keymap::label(name),

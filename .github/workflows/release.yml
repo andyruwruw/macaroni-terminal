@@ -2,7 +2,8 @@ name: Release
 
 # Every push to main whose Cargo.toml version has no `v<version>` tag yet is a release: the
 # bundle is built on each OS, and a GitHub release (which creates the tag on the pushed commit)
-# is published with the zipped bundles and that version's CHANGELOG section. A version with a
+# is published with the zipped bundles, their SHA256SUMS, the install scripts (which check the
+# download against SHA256SUMS) and that version's CHANGELOG section. A version with a
 # pre-release part (`0.1.0-alpha.2`) is marked as a pre-release. Pushes that don't change the
 # version do nothing.
 on:
@@ -90,5 +91,7 @@ jobs:
           [ -s notes.md ] || { echo "no CHANGELOG section for $VERSION"; exit 1; }
           prerelease=
           case "$VERSION" in *-*) prerelease=--prerelease ;; esac
-          gh release create "v$VERSION" dist/*.zip --target "$GITHUB_SHA" \
+          (cd dist && sha256sum *.zip > SHA256SUMS)
+          gh release create "v$VERSION" dist/*.zip dist/SHA256SUMS \
+            install.ps1 install.sh --target "$GITHUB_SHA" \
             --title "macaroni $VERSION" --notes-file notes.md $prerelease

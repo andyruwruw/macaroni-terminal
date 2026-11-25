@@ -396,6 +396,25 @@ impl Default for FileSettings {
     }
 }
 
+/// `[developer]`: working on macaroni itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DeveloperSettings {
+    /// Dev mode: the title bar's button that rebuilds macaroni from the checkout it was built
+    /// from. Unset, on only in builds made from a local checkout
+    /// ([`DeveloperSettings::dev_mode`]).
+    #[serde(rename = "dev_mode")]
+    pub dev_mode_set: Option<bool>,
+}
+
+impl DeveloperSettings {
+    /// Whether dev mode is on: as set, else only when `local_build` (the app knows whether it
+    /// was built from a checkout).
+    pub fn dev_mode(&self, local_build: bool) -> bool {
+        self.dev_mode_set.unwrap_or(local_build)
+    }
+}
+
 /// `[browser]`: browser tabs.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -542,6 +561,8 @@ struct File {
     browser: BrowserSettings,
     /// `[files]`.
     files: FileSettings,
+    /// `[developer]`.
+    developer: DeveloperSettings,
     /// `[workspace_items]`.
     workspace_items: WorkspaceItemSettings,
     /// `[tab_items]`.
@@ -573,6 +594,7 @@ impl Default for File {
             agents: AgentSettings::default(),
             browser: BrowserSettings::default(),
             files: FileSettings::default(),
+            developer: DeveloperSettings::default(),
             workspace_items: WorkspaceItemSettings::default(),
             tab_items: TabItemSettings::default(),
             plugins: BTreeMap::new(),
@@ -615,6 +637,8 @@ pub struct Config {
     pub browser: BrowserSettings,
     /// `[files]`.
     pub files: FileSettings,
+    /// `[developer]`.
+    pub developer: DeveloperSettings,
     /// `[workspace_items]`.
     pub workspace_items: WorkspaceItemSettings,
     /// `[tab_items]`.
@@ -656,6 +680,7 @@ impl Default for Config {
             agents: file.agents,
             browser: file.browser,
             files: file.files,
+            developer: file.developer,
             workspace_items: file.workspace_items,
             tab_items: file.tab_items,
             plugins: crate::plugins::built_in(),
@@ -802,6 +827,7 @@ impl Config {
             agents: file.agents,
             browser: file.browser,
             files: file.files,
+            developer: file.developer,
             workspace_items: file.workspace_items,
             tab_items: file.tab_items,
             plugins,

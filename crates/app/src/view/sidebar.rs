@@ -165,6 +165,7 @@ impl App {
             column![]
                 .push(search)
                 .push(list)
+                .push(self.rebuild_status())
                 // Windows has it in the title bar.
                 .push((!CUSTOM_FRAME).then(|| {
                     container(

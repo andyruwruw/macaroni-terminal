@@ -67,6 +67,9 @@ impl App {
             Action::Paste => self.paste_clipboard(),
             Action::Find => self.open_search(),
             Action::ToggleSidebar => self.toggle_sidebar(),
+            Action::RebuildFromSource => {
+                self.rebuild_update(crate::view::rebuild::RebuildMessage::Action)
+            }
             Action::CommandPalette => {
                 self.palette_update(crate::view::palette::PaletteMessage::Open)
             }

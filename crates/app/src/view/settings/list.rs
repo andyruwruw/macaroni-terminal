@@ -555,15 +555,26 @@ impl App {
         list
     }
 
-    /// General: restoring the session.
+    /// General: restoring the session, and dev mode.
     fn general_settings(&self) -> Vec<Setting> {
-        vec![Setting::new(
-            Section::General,
-            "Session",
-            "Restore session",
-            "Reopen the last layout on launch: workspaces, splits, tabs and directories.",
-            Control::Toggle("session.restore", self.config.session.restore),
-        )]
+        vec![
+            Setting::new(
+                Section::General,
+                "Session",
+                "Restore session",
+                "Reopen the last layout on launch: workspaces, splits, tabs and directories.",
+                Control::Toggle("session.restore", self.config.session.restore),
+            ),
+            Setting::new(
+                Section::General,
+                "Developer",
+                "Dev mode",
+                "A button beside the settings gear that rebuilds macaroni from the checkout it was \
+                 built from, then restarts into it. On by default in builds made from a checkout; \
+                 dimmed when the build doesn't know where its source is.",
+                Control::Toggle("developer.dev_mode", self.dev_mode()),
+            ),
+        ]
     }
 
     /// Browser: where terminal links open, and the home page.

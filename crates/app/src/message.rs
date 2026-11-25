@@ -346,6 +346,9 @@ pub(crate) enum Message {
     Palette(view::palette::PaletteMessage),
     /// Something in the new worktree dialog.
     Worktree(view::worktree_dialog::WorktreeMessage),
+    /// Something in "Rebuild from source": the action, the sidebar status or the restart
+    /// dialog.
+    Rebuild(view::rebuild::RebuildMessage),
     /// Something in the agent dashboard.
     Dashboard(view::dashboard::DashboardMessage),
     /// Something in the workspace environment dialog.
