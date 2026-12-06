@@ -22,6 +22,7 @@ All notable changes to macaroni are recorded here. The format follows [Keep a Ch
 
 - Pasting at a Git Bash prompt is instant. It took about a second per ten characters, and long pastes never seemed to finish, because Git Bash reads typed input one character at a time with a delay on each. Git Bash started by macaroni now reads the clipboard itself when you paste at its prompt. Pasting into a program running in Git Bash is unchanged.
 - Git Bash keeps its command history (the up arrow) across tabs closing and macaroni restarting. Bash only saves it when it exits by itself, which a closed terminal on Windows never lets it do, so nothing typed was kept. Each command is now saved as it runs.
+- On macOS and Linux, a quick command is recorded in the command history and its finish is reported. Its start and end often arrive together, and the end was handled first, so the command looked like it never started.
 - On Windows, macaroni no longer reopens as a window only as big as its title bar buttons. Quitting while it was minimized saved the minimized size.
 
 ## [0.1.0-alpha.4] - 2026-11-09

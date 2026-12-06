@@ -384,6 +384,10 @@ impl Session {
                                 let mut images = Vec::new();
                                 // Where commands' output starts, to read each command there.
                                 let mut starts = Vec::new();
+                                // Commands ending in this chunk, sent with the ones starting in
+                                // it in the order they came: a quick command's `C` and `D`
+                                // often arrive in one read.
+                                let mut finished = Vec::new();
                                 for (at, event) in sniffer.feed_at(&data[..n]) {
                                     match event {
                                         OscEvent::Notify(n) => notify(SessionEvent::Notify(n)),
@@ -405,10 +409,10 @@ impl Session {
                                             }
                                             at_prompt
                                                 .store(mark == Mark::Command, Ordering::Relaxed);
-                                            let (link, finished) = marks.next(mark);
+                                            let (link, ended) = marks.next(mark);
                                             inserts.push((at, link));
-                                            if let Some(event) = finished {
-                                                notify(event);
+                                            if let Some(event) = ended {
+                                                finished.push((at, event));
                                             }
                                         }
                                     }
@@ -437,7 +441,7 @@ impl Session {
                                 } else if let Some(&(_, on)) = quiet.last() {
                                     lines.set_quiet(on);
                                 }
-                                let mut commands = Vec::new();
+                                let mut commands = finished;
                                 let deadline = {
                                     let mut emulator = emulator.lock();
                                     // Placed under the lock: how many cells an image covers
@@ -469,15 +473,18 @@ impl Session {
                                         if i < starts.len()
                                             && let Some(command) = emulator.typed_command()
                                         {
-                                            commands.push(command);
+                                            commands
+                                                .push((cut, SessionEvent::CommandStarted(command)));
                                         }
                                         from = cut;
                                         next = end;
                                     }
                                     emulator.sync_deadline()
                                 };
-                                for command in commands {
-                                    notify(SessionEvent::CommandStarted(command));
+                                // Stable, and a `D` never shares its offset with a `C`.
+                                commands.sort_by_key(|(at, _)| *at);
+                                for (_, event) in commands {
+                                    notify(event);
                                 }
                                 // Before the next read, and so before any further output: this
                                 // is load-bearing on Windows. ConPTY sends `ESC[6n` at startup
@@ -853,7 +860,9 @@ mod tests {
     }
 
     /// The real shells' integrations mark where the command line starts, so a typed command
-    /// is reported: bash (Git Bash on Windows) and, on Windows, PowerShell.
+    /// is reported: bash (Git Bash on Windows) and, on Windows, PowerShell. A bash older than
+    /// 4.4 (macOS's `/bin/bash` is 3.2) has no `PS0` to mark where a command starts, so it's
+    /// left out.
     #[test]
     fn shells_report_typed_commands() {
         let mut shells: Vec<(String, Vec<String>)> = Vec::new();
@@ -862,6 +871,15 @@ mod tests {
         } else {
             Some(std::path::PathBuf::from("/bin/bash")).filter(|p| p.exists())
         };
+        let bash = bash.filter(|bash| {
+            std::process::Command::new(bash)
+                .args([
+                    "-c",
+                    "(( BASH_VERSINFO[0] > 4 || BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4 ))",
+                ])
+                .status()
+                .is_ok_and(|status| status.success())
+        });
         if let Some(bash) = bash {
             shells.push((
                 bash.to_string_lossy().into_owned(),
