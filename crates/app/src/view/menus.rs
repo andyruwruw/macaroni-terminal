@@ -650,7 +650,8 @@ impl App {
     }
 
     /// The new tab button's menu for `pane`: each installed shell (the first is the default),
-    /// then a browser tab and, when VS Code's `code` was found, "Open in VS Code".
+    /// the SSH profiles, then the panels the strip's featured buttons don't open and, when VS
+    /// Code's `code` was found, "Open in VS Code".
     fn new_tab_menu_entries(&self, pane: PaneId) -> Vec<MenuEntry> {
         let mut entries = vec![MenuEntry::Header("Terminal".to_owned())];
         entries.extend(self.shells.iter().enumerate().map(|(i, shell)| {
@@ -672,35 +673,30 @@ impl App {
                 )
             }));
         }
-        entries.push(MenuEntry::Separator);
-        entries.push(MenuEntry::Header("Other".to_owned()));
-        entries.push(MenuEntry::item(
-            Icon::Globe,
-            "Browser",
-            Some(Message::NewBrowserIn(pane)),
-        ));
-        entries.push(MenuEntry::item(
-            Icon::GitCompare,
-            "Git",
-            self.pane_in_repository(pane)
-                .then_some(Message::GitTab(pane)),
-        ));
-        entries.push(MenuEntry::item(
-            Icon::Bot,
-            "Agent setup",
-            Some(Message::AgentSetupTab(pane)),
-        ));
-        entries.push(MenuEntry::item(
-            Icon::FileText,
-            "File\u{2026}",
-            Some(Message::PickFile(pane)),
-        ));
-        if self.vscode_web.installed {
-            entries.push(MenuEntry::item(
-                Icon::Code,
-                "VS Code tab",
-                Some(Message::VsCodeTab(pane)),
-            ));
+        // The panels the strip's buttons don't already open (all of them while the buttons are
+        // off or the find bar has their place).
+        let shown = self.strip_buttons_shown(pane);
+        let other: Vec<MenuEntry> = ["browser", "git", "agent_setup", "processes", "file"]
+            .into_iter()
+            .chain(self.vscode_web.installed.then_some("vscode"))
+            .filter(|kind| !(shown && self.config.tab_items.featured.iter().any(|f| f == kind)))
+            .filter_map(|kind| {
+                let button = self.panel_button(pane, kind)?;
+                let label = match kind {
+                    "browser" => "Browser",
+                    "git" => "Git",
+                    "agent_setup" => "Agent setup",
+                    "processes" => "Processes",
+                    "file" => "File\u{2026}",
+                    _ => "VS Code tab",
+                };
+                Some(MenuEntry::item(button.icon, label, button.message))
+            })
+            .collect();
+        if !other.is_empty() || self.vscode.is_some() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Header("Other".to_owned()));
+            entries.extend(other);
         }
         if self.vscode.is_some() {
             entries.push(MenuEntry::item(

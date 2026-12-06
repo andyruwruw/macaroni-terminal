@@ -57,6 +57,7 @@ impl App {
             .map(|(id, size)| self.spawn(id, size))
             .collect();
         tasks.push(self.start_hidden());
+        tasks.push(self.processes_sync());
         Task::batch(tasks)
     }
 
@@ -184,6 +185,10 @@ impl App {
         let typed = self.typeahead.remove(&id);
         let session = match result {
             Ok(session) => session,
+            Err(err) if Self::is_process(id) => {
+                self.process_failed(id, err.to_string());
+                return Task::none();
+            }
             Err(err) => {
                 self.booting.remove(&id);
                 return Task::batch([
@@ -318,6 +323,10 @@ impl App {
         // end, which tmux has already reported.
         if Self::is_tmux_pane(id) && !matches!(event, SessionEvent::Wakeup) {
             return Task::none();
+        }
+        // Nor does a process's: its tab shows how it's doing instead.
+        if Self::is_process(id) && !matches!(event, SessionEvent::Wakeup) {
+            return self.process_event(id, event);
         }
         match event {
             SessionEvent::Wakeup => {
@@ -487,6 +496,9 @@ impl App {
         if Self::is_tmux_pane(id) && matches!(event, ViewEvent::Clicked) {
             return self.tmux_pane_clicked(id);
         }
+        if Self::is_process(id) && matches!(event, ViewEvent::Clicked) {
+            return self.process_clicked(id);
+        }
         match event {
             ViewEvent::Resize(size) => return self.resize_session(id, size),
             ViewEvent::Write(bytes) if self.disconnected.contains(&id) => {
@@ -608,7 +620,7 @@ impl App {
     }
 
     /// Scrolls a terminal through its scrollback.
-    fn scroll(&mut self, id: SessionId, scroll: Scroll) {
+    pub(crate) fn scroll(&mut self, id: SessionId, scroll: Scroll) {
         if let Some(r) = self.running.get_mut(&id) {
             r.session.scroll(scroll);
             r.snapshot = r.session.snapshot();

@@ -21,7 +21,7 @@ mod model;
 
 pub use ids::{BrowserId, GroupId, PaneId, SessionId, TabId, WindowId, WorkspaceId};
 pub use layout::{
-    Axis, Direction, Divider, MIN_RATIO, Rect, Side, SplitNode, neighbour, split_rect,
+    Axis, Direction, Divider, MIN_RATIO, RESIZE_STEP, Rect, Side, SplitNode, neighbour, split_rect,
 };
 pub use model::{
     Agent, AgentKind, AgentState, Command, Effect, Group, LayoutSpec, Model, MoveTo, Notice, Pane,

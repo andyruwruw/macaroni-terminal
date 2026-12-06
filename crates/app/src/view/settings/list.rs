@@ -312,6 +312,11 @@ const LOOK: &[(Section, &[Card])] = &[
                     "tab_items.status_icons",
                     "tab_items.close_button",
                     "tab_items.new_buttons",
+                    "tab_items.featured",
+                    "tab_items.full_title",
+                    "tab_items.title_host",
+                    "tab_items.title_system",
+                    "tab_items.title_home",
                 ],
             ),
             (
@@ -776,7 +781,8 @@ impl App {
             .collect()
     }
 
-    /// VS Code: download or remove it, and its server while it runs. Nothing where browser
+    /// VS Code: download or remove it, the server build it runs and updating that, and its
+    /// server while it runs. Nothing where browser
     /// tabs don't exist.
     fn vscode_settings(&self) -> Vec<Setting> {
         if !crate::vscode::available() {
@@ -820,6 +826,30 @@ impl App {
             &description,
             Control::Button(button.to_owned(), Message::Settings(message)),
         )];
+        if web.installed && !web.busy {
+            let description = match crate::vscode::version() {
+                _ if web.update => Some(
+                    "The next VS Code tab downloads VS Code's newest release (about 600 MB) and                      runs it."
+                        .to_owned(),
+                ),
+                Some(version) => Some(format!(
+                    "VS Code {version}. Tabs keep running it; Update downloads the newest                      release (about 600 MB) on the next VS Code tab, disconnecting open ones."
+                )),
+                None => None,
+            };
+            if let Some(description) = description {
+                rows.push(Setting::new(
+                    Section::VsCode,
+                    "Download",
+                    "Version",
+                    &description,
+                    Control::Button(
+                        "Update".to_owned(),
+                        Message::Settings(SettingsMessage::VsCodeUpdate),
+                    ),
+                ));
+            }
+        }
         if let Some(server) = &web.server {
             let state = if web.ready { "Running" } else { "Starting" };
             rows.push(Setting::new(
@@ -852,11 +882,16 @@ impl App {
         for &(section, cards) in LOOK {
             for &(card, keys) in cards {
                 for &key in keys {
-                    let row = match items.iter().position(|s| s.control.key() == Some(key)) {
-                        Some(at) => Some(items.swap_remove(at)),
-                        None => self.look_row(&defaults, key),
-                    };
-                    if let Some(mut row) = row {
+                    // Every row writing `key`, in order: the featured panels are three rows of
+                    // one list.
+                    let mut rows = Vec::new();
+                    while let Some(at) = items.iter().position(|s| s.control.key() == Some(key)) {
+                        rows.push(items.remove(at));
+                    }
+                    if rows.is_empty() {
+                        rows.extend(self.look_row(&defaults, key));
+                    }
+                    for mut row in rows {
                         row.section = section;
                         row.group = card;
                         list.push(row);
@@ -1536,10 +1571,87 @@ fn item_rows(config: &Config, themes: Vec<(String, Value)>) -> Vec<Setting> {
         ),
         row(
             "New tab buttons",
-            "Terminal, browser and VS Code (when installed) buttons at the right of the strip.",
+            "Buttons at the right of the strip that open the featured panels. The + after the tabs lists the rest.",
             Control::Toggle("tab_items.new_buttons", tab.new_buttons),
         ),
+        row(
+            "First button",
+            "The panel the strip's first button opens.",
+            featured_choice(&tab.featured, 0),
+        ),
+        row(
+            "Second button",
+            "The panel the second button opens.",
+            featured_choice(&tab.featured, 1),
+        ),
+        row(
+            "Third button",
+            "The panel the third button opens.",
+            featured_choice(&tab.featured, 2),
+        ),
+        row(
+            "Full shell titles",
+            "Show a shell's title as sent, like \"MINGW64:/c/Users/me/code\", instead of shortened.",
+            Control::Toggle("tab_items.full_title", tab.full_title),
+        ),
+        row(
+            "User and computer",
+            "Keep \"me@host:\" before a shell's directory.",
+            Control::Toggle("tab_items.title_host", tab.title_host),
+        ),
+        row(
+            "Shell environment",
+            "Keep Git Bash's \"MINGW64:\" before its directory.",
+            Control::Toggle("tab_items.title_system", tab.title_system),
+        ),
+        row(
+            "Home as ~",
+            "Show the home directory at the start of a shell's directory as \"~\".",
+            Control::Toggle("tab_items.title_home", tab.title_home),
+        ),
     ]
+}
+
+/// What each `[tab_items] featured` name is called in the dialog.
+const PANEL_NAMES: [(&str, &str); 7] = [
+    ("terminal", "Terminal"),
+    ("browser", "Browser"),
+    ("git", "Git"),
+    ("agent_setup", "Agent setup"),
+    ("processes", "Processes"),
+    ("file", "File"),
+    ("vscode", "VS Code"),
+];
+
+/// The drop-down for the `slot`th featured panel. Each option writes the whole list: that slot
+/// set to the panel, which trades places with the slot already showing it, or with None, the
+/// slot left out.
+fn featured_choice(featured: &[String], slot: usize) -> Control {
+    let current = featured.get(slot).map(String::as_str);
+    let with = |kind: Option<&str>| {
+        let mut slots: Vec<Option<String>> = (0..macaroni_config::MAX_FEATURED)
+            .map(|i| featured.get(i).cloned())
+            .collect();
+        if let Some(other) = kind.and_then(|k| slots.iter().position(|s| s.as_deref() == Some(k))) {
+            slots[other] = current.map(str::to_owned);
+        }
+        slots[slot] = kind.map(str::to_owned);
+        Value::List(slots.into_iter().flatten().collect())
+    };
+    let mut options = vec![("None".to_owned(), with(None))];
+    options.extend(
+        PANEL_NAMES
+            .iter()
+            .map(|(kind, name)| ((*name).to_owned(), with(Some(kind)))),
+    );
+    let at = match current {
+        None => Some(0),
+        Some(kind) => PANEL_NAMES
+            .iter()
+            .position(|(k, _)| *k == kind)
+            .map(|i| i + 1),
+    };
+    Control::Dropdown("tab_items.featured", options, at)
 }
 
 /// A string setting's value.

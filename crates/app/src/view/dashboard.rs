@@ -187,7 +187,12 @@ impl App {
         let mut lines = column![
             row![
                 icon(Icon::Sparkles, 14.0, color),
-                one_line(super::tabs::tab_title(t), TEXT_SIZE, c.text).width(Fill),
+                one_line(
+                    super::tabs::tab_title(t, &self.config.tab_items),
+                    TEXT_SIZE,
+                    c.text
+                )
+                .width(Fill),
                 one_line(since, DETAIL_SIZE, c.faint),
             ]
             .spacing(8)

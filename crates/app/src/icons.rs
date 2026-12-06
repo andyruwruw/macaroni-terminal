@@ -169,6 +169,12 @@ pub enum Icon {
     Play,
     /// The chosen item in a list, such as the settings' sound menu.
     Check,
+    /// A processes tab.
+    Activity,
+    /// Stops a process.
+    Stop,
+    /// Removes a process.
+    Trash,
 }
 
 /// Defines `handle`, mapping each [`Icon`] to its file in `assets/icons/`: one lazily decoded
@@ -268,6 +274,9 @@ handles! {
     Accessibility => "accessibility.svg",
     Play => "play.svg",
     Check => "check.svg",
+    Activity => "activity.svg",
+    Stop => "square.svg",
+    Trash => "trash-2.svg",
 }
 
 /// The icons a workspace can have, by the names saved with it.

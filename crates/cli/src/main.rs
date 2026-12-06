@@ -414,6 +414,7 @@ fn print_tree(tree: &Tree) {
                     macaroni_ipc::TabKind::Git => "git      ",
                     macaroni_ipc::TabKind::AgentSetup => "agents   ",
                     macaroni_ipc::TabKind::File => "file     ",
+                    macaroni_ipc::TabKind::Processes => "procs    ",
                     macaroni_ipc::TabKind::Tmux => "tmux     ",
                 };
                 let attention = tab

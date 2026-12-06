@@ -47,6 +47,9 @@ pub struct Saved {
     /// File tabs show the folder tree.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tree: bool,
+    /// Processes tabs show their processes as tabs rather than a list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub processes_tabs: bool,
 }
 
 /// Whether `n` is 0, so a default is left out of the file.
@@ -215,6 +218,9 @@ pub struct SavedTab {
     /// Set for file tabs: the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// Set for processes tabs: the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<String>,
     /// The user's name for the tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -354,6 +360,7 @@ pub fn capture(
             .collect(),
         sidebar: None,
         file_tree: false,
+        processes_tabs: false,
     }
 }
 
@@ -396,6 +403,14 @@ pub fn saved_tab(
     {
         return SavedTab {
             agent_setup: Some(tab.cwd.clone().unwrap_or_default()),
+            ..common
+        };
+    }
+    if let Some(tab) = tab
+        && tab.kind == TabKind::Processes
+    {
+        return SavedTab {
+            processes: Some(tab.cwd.clone().unwrap_or_default()),
             ..common
         };
     }
@@ -530,6 +545,8 @@ fn spec_from_layout(layout: SavedLayout, out: &mut Vec<SavedTab>) -> LayoutSpec 
                         TabSpec::AgentSetup(folder.clone())
                     } else if let Some(file) = &t.file {
                         TabSpec::File(file.clone())
+                    } else if let Some(folder) = &t.processes {
+                        TabSpec::Processes(folder.clone())
                     } else {
                         TabSpec::Terminal
                     }

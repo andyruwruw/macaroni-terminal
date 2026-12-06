@@ -60,7 +60,7 @@ const BASH_PROMPT_COMMAND: &str = r#"__mcr_x=$?; [[ -o history ]] && history -a;
 __mcr_a=; if [[ -o emacs || -o vi ]]; then __mcr_a=';macaroni_paste=1'; if [[ -z $__mcr_pk ]]; then __mcr_pk=1; __mcr_clip=/dev/clipboard; __mcr_paste() { local t; IFS= read -rd '' t <"$__mcr_clip"; t=${t//$'\r'/}; READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}$t${READLINE_LINE:READLINE_POINT}; ((READLINE_POINT += ${#t})); }; for __mcr_m in emacs vi-insert vi-command; do bind -m $__mcr_m -x '"\e[1919~": __mcr_paste'; done; fi; fi
 __mcr_d=$PWD; if [[ $__mcr_d =~ ^/([a-zA-Z])(/.*)?$ ]]; then __mcr_d="${BASH_REMATCH[1]^^}:${BASH_REMATCH[2]:-/}"; else __mcr_d=$(pwd -W 2>/dev/null || printf '%s' "$PWD"); fi; printf '\033]133;D;%s\007\033]7;file://%s/%s\007\033]133;A%s\007' "$__mcr_x" "${HOSTNAME:-localhost}" "${__mcr_d#/}" "$__mcr_a""#;
 
-/// The key Git Bash's integration ([`BASH_PROMPT_COMMAND`]) binds to paste the clipboard: a
+/// The key Git Bash's integration (`BASH_PROMPT_COMMAND`) binds to paste the clipboard: a
 /// function key code no keyboard sends, which ConPTY passes through unchanged.
 pub const PASTE_KEY: &[u8] = b"\x1b[1919~";
 

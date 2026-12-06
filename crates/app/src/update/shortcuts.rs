@@ -7,10 +7,12 @@
 use iced::Task;
 use iced::keyboard::{Key, Modifiers, key};
 use macaroni_config::Config;
-use macaroni_core::Command;
+use macaroni_core::{Command, MoveTo};
+use macaroni_term::Scroll;
 
-use crate::keymap::Action;
+use crate::keymap::{Action, ScrollBy};
 use crate::message::Message;
+use crate::state::Renaming;
 use crate::{App, open_in_editor};
 
 /// The letter shown over the `index`th pane (from 0) while choosing one: `a` to `z`, then
@@ -57,7 +59,8 @@ impl App {
                 | macaroni_core::TabKind::Git
                 | macaroni_core::TabKind::Tmux
                 | macaroni_core::TabKind::AgentSetup
-                | macaroni_core::TabKind::File => self.zoom_font(zoom),
+                | macaroni_core::TabKind::File
+                | macaroni_core::TabKind::Processes => self.zoom_font(zoom),
             },
             Action::OpenConfig => {
                 open_in_editor(&Config::path(&self.config_dir));
@@ -141,6 +144,7 @@ impl App {
             }
             Action::GitTab => self.open_git_tab(self.model.active_workspace().focused),
             Action::AgentSetup => self.open_agent_setup_tab(self.model.active_workspace().focused),
+            Action::Processes => self.open_processes_tab(self.model.active_workspace().focused),
             Action::OpenFile => self.pick_file(self.model.active_workspace().focused),
             Action::CycleRegion(forward) => self.cycle_region(forward),
             Action::CopyOutput => {
@@ -163,7 +167,116 @@ impl App {
             Action::CommandHistory => {
                 self.palette_update(crate::view::palette::PaletteMessage::OpenHistory(None))
             }
+            Action::Scroll(by) => {
+                self.scroll_focused(by);
+                Task::none()
+            }
+            Action::RenameTab => self.start_rename(Renaming::Tab(self.model.focused_tab().id)),
+            Action::RenameWorkspace => {
+                self.start_rename(Renaming::Workspace(self.model.active_workspace().id))
+            }
+            Action::TogglePinTab => {
+                let tab = self.model.focused_tab();
+                self.apply(Command::SetTabPinned(tab.id, !tab.pinned))
+            }
+            Action::ToggleMuteTab => {
+                let tab = self.model.focused_tab();
+                self.apply(Command::SetTabMuted(tab.id, !tab.muted))
+            }
+            Action::TogglePinWorkspace => {
+                let ws = self.model.active_workspace();
+                self.apply(Command::SetWorkspacePinned(ws.id, !ws.pinned))
+            }
+            Action::ToggleMuteWorkspace => {
+                let ws = self.model.active_workspace();
+                self.apply(Command::SetWorkspaceMuted(ws.id, !ws.muted))
+            }
+            Action::MoveTabToWorkspace(step) => self.move_tab_along(step),
+            Action::MoveTabToNewWorkspace => {
+                let tab = self.model.focused_tab().id;
+                self.apply(Command::MoveTab {
+                    tab,
+                    to: MoveTo::NewWorkspace,
+                })
+            }
+            Action::MoveTabToNewWindow => {
+                let tab = self.model.focused_tab().id;
+                self.apply(Command::MoveTab {
+                    tab,
+                    to: MoveTo::NewWindow,
+                })
+            }
+            Action::ShiftWorkspace(shift) => {
+                let ws = self.model.active_workspace().id;
+                self.apply(Command::ShiftWorkspace(ws, shift))
+            }
+            Action::LastWorkspace => {
+                let last = self.model.workspaces().len().saturating_sub(1);
+                self.apply(Command::SelectWorkspaceIndex(last))
+            }
+            Action::CycleWindow(step) => {
+                let windows = self.model.windows();
+                let focused = self.model.focused_window();
+                let at = windows.iter().position(|w| *w == focused).unwrap_or(0) as isize;
+                let next = windows[(at + step).rem_euclid(windows.len() as isize) as usize];
+                if next == focused {
+                    Task::none()
+                } else {
+                    self.apply(Command::FocusWindow(next))
+                }
+            }
+            Action::CloseOtherTabs => {
+                let open = self.model.focused_tab().id;
+                let pane = self.model.active_workspace().focused;
+                let others: Vec<Command> = self
+                    .model
+                    .pane(pane)
+                    .map(|p| p.tabs.clone())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|t| *t != open && self.model.tab(*t).is_some_and(|t| !t.pinned))
+                    .map(Command::CloseTab)
+                    .collect();
+                self.apply_all(others)
+            }
         }
+    }
+
+    /// Scrolls the focused terminal, a wheel notch being `[terminal] scroll_lines` lines.
+    fn scroll_focused(&mut self, by: ScrollBy) {
+        let Some(id) = self.focused_session() else {
+            return;
+        };
+        let scroll = match by {
+            ScrollBy::Lines(notches) => Scroll::Lines(
+                notches * i32::try_from(self.config.terminal.scroll_lines).unwrap_or(1),
+            ),
+            ScrollBy::Page(true) => Scroll::PageUp,
+            ScrollBy::Page(false) => Scroll::PageDown,
+            ScrollBy::Top => Scroll::Top,
+            ScrollBy::Bottom => Scroll::Bottom,
+        };
+        self.scroll(id, scroll);
+    }
+
+    /// Moves the open tab to the workspace `step` places along the sidebar, wrapping around,
+    /// and shows it there. Nothing happens with one workspace.
+    fn move_tab_along(&mut self, step: isize) -> Task<Message> {
+        let workspaces: Vec<_> = self.model.workspaces().iter().map(|w| w.id).collect();
+        let active = self.model.active_workspace().id;
+        let at = workspaces.iter().position(|w| *w == active).unwrap_or(0) as isize;
+        let target = workspaces[(at + step).rem_euclid(workspaces.len() as isize) as usize];
+        if target == active {
+            return Task::none();
+        }
+        let tab = self.model.focused_tab().id;
+        self.apply_all(vec![
+            Command::MoveTab {
+                tab,
+                to: MoveTo::Workspace(target),
+            },
+            Command::SelectTab(tab),
+        ])
     }
 
     /// The key pressed while pane letters show: its pane (by [`pane_letter`]) gets focus, and

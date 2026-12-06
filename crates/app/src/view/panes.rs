@@ -241,6 +241,7 @@ impl App {
             TabKind::Git => self.git_body(tab.id, width),
             TabKind::AgentSetup => self.agent_body(tab.id, width),
             TabKind::File => self.file_body(tab.id),
+            TabKind::Processes => self.processes_body(tab.id, focused, width),
             TabKind::Tmux => self.tmux_body(tab.id, focused),
         };
         let body = self.with_plugin_rows(tab, body);

@@ -233,52 +233,69 @@ impl App {
             && self.model.pane(pane).is_none_or(|p| !self.search_shown(p))
     }
 
-    /// A pane's new tab buttons, left to right: a terminal, a browser, a Git tab (unavailable
-    /// outside a repository) and VS Code when it can open.
+    /// A pane's new tab buttons, left to right: the `[tab_items] featured` panels. Git is
+    /// unavailable outside a repository, and VS Code when neither its tab nor the desktop app
+    /// can open.
     pub(crate) fn strip_buttons(&self, pane: PaneId) -> Vec<StripButton> {
-        let mut buttons = vec![
-            StripButton {
-                icon: Icon::Terminal,
-                name: "New terminal",
-                message: Some(Message::Commands(vec![
+        self.config
+            .tab_items
+            .featured
+            .iter()
+            .filter_map(|kind| self.panel_button(pane, kind))
+            .collect()
+    }
+
+    /// The button that opens panel `kind` (a `PANEL_KINDS` name) in `pane`; `None` for an
+    /// unknown name.
+    pub(crate) fn panel_button(&self, pane: PaneId, kind: &str) -> Option<StripButton> {
+        let button = |icon, name, message| StripButton {
+            icon,
+            name,
+            message,
+        };
+        Some(match kind {
+            "terminal" => button(
+                Icon::Terminal,
+                "New terminal",
+                Some(Message::Commands(vec![
                     Command::FocusPane(pane),
                     Command::NewTab,
                 ])),
-            },
-            StripButton {
-                icon: Icon::Globe,
-                name: "New browser",
-                message: Some(Message::NewBrowserIn(pane)),
-            },
-            if self.pane_in_repository(pane) {
-                StripButton {
-                    icon: Icon::GitCompare,
-                    name: "New Git tab",
-                    message: Some(Message::GitTab(pane)),
-                }
-            } else {
-                StripButton {
-                    icon: Icon::GitCompare,
-                    name: "Git: not in a repository",
-                    message: None,
-                }
-            },
-        ];
-        // A tab when VS Code for the web is downloaded, else the desktop app.
-        if self.vscode_web.installed {
-            buttons.push(StripButton {
-                icon: Icon::Code,
-                name: "New VS Code tab",
-                message: Some(Message::VsCodeTab(pane)),
-            });
-        } else if self.vscode.is_some() {
-            buttons.push(StripButton {
-                icon: Icon::Code,
-                name: "Open in VS Code",
-                message: Some(Message::OpenVsCode(pane)),
-            });
-        }
-        buttons
+            ),
+            "browser" => button(
+                Icon::Globe,
+                "New browser",
+                Some(Message::NewBrowserIn(pane)),
+            ),
+            "git" if self.pane_in_repository(pane) => {
+                button(Icon::GitCompare, "New Git tab", Some(Message::GitTab(pane)))
+            }
+            "git" => button(Icon::GitCompare, "Git: not in a repository", None),
+            "agent_setup" => button(
+                Icon::Bot,
+                "New agent setup tab",
+                Some(Message::AgentSetupTab(pane)),
+            ),
+            "processes" => button(
+                Icon::Activity,
+                "New processes tab",
+                Some(Message::ProcessesTab(pane)),
+            ),
+            "file" => button(Icon::FileText, "Open a file", Some(Message::PickFile(pane))),
+            // A tab when VS Code for the web is downloaded, else the desktop app.
+            "vscode" if self.vscode_web.installed => button(
+                Icon::Code,
+                "New VS Code tab",
+                Some(Message::VsCodeTab(pane)),
+            ),
+            "vscode" if self.vscode.is_some() => button(
+                Icon::Code,
+                "Open in VS Code",
+                Some(Message::OpenVsCode(pane)),
+            ),
+            "vscode" => button(Icon::Code, "VS Code isn't installed", None),
+            _ => return None,
+        })
     }
 
     /// Up or Down in a strip: the open tab of the pane before or after, in the order the
@@ -325,7 +342,7 @@ impl App {
             }
             KeyFocus::NewWorkspace => self.apply(Command::NewWorkspace),
             KeyFocus::Tab(tab) => self.apply(Command::SelectTab(tab)),
-            KeyFocus::Add(pane) => self.apply_all(vec![Command::FocusPane(pane), Command::NewTab]),
+            KeyFocus::Add(pane) => self.open_focus_menu(KeyFocus::Add(pane)),
             KeyFocus::Button(pane, n) => {
                 match self
                     .strip_buttons(pane)

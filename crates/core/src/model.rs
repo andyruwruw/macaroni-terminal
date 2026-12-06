@@ -147,6 +147,10 @@ pub enum TabKind {
     /// folder in [`Tab::cwd`]. The app keeps what it read by tab id; nothing is opened or
     /// closed for it.
     File,
+    /// The commands kept in `.macaroni/processes.toml` in the folder in [`Tab::cwd`], each run
+    /// in its own terminal. The app keeps the terminals by folder, so tabs for one folder share
+    /// them; nothing is opened or closed for the tab itself.
+    Processes,
 }
 
 /// A terminal or browser in a pane, with what its program and the user have set on it.
@@ -246,6 +250,8 @@ pub enum TabSpec {
     AgentSetup(String),
     /// A file tab for this file.
     File(String),
+    /// A processes tab for this folder.
+    Processes(String),
 }
 
 /// A saved layout: what [`Model::spec`] produces and [`Model::restore`] rebuilds.
@@ -545,6 +551,13 @@ pub enum Command {
     /// top to bottom), the last to the first place; the focused pane keeps focus. Ignored with a
     /// single pane.
     RotatePanes,
+    /// Focuses the pane this many places along the active workspace's leaf order (left to
+    /// right, top to bottom), wrapping around.
+    CyclePane(isize),
+    /// Moves the nearest divider beside the focused pane that runs across `Direction` by
+    /// [`RESIZE_STEP`](crate::RESIZE_STEP) that way: Right and Down move it right or down, whichever side of it the
+    /// pane is on. Ignored when no split of that axis holds the pane.
+    ResizePane(Direction),
     /// Shows the next tab waiting for the user, in the order their notices arrived: the one
     /// after the focused tab when that's waiting too, else the oldest, wrapping around. Like any
     /// selection it leaves the notice in place. Ignored when nothing is waiting.
@@ -588,6 +601,16 @@ pub enum Command {
     /// or in a new pane on the given side of it. Emits nothing.
     OpenAgentSetup {
         /// The project folder whose setup it shows beside the user's own; stored as the tab's
+        /// [`Tab::cwd`].
+        folder: String,
+        /// `None` adds the tab to the focused pane; a direction makes a new, focused pane
+        /// holding only it.
+        split: Option<Direction>,
+    },
+    /// Opens a processes tab for `folder` in the focused pane, or in a new pane on the given
+    /// side of it. Emits nothing.
+    OpenProcesses {
+        /// The folder whose `.macaroni/processes.toml` it runs; stored as the tab's
         /// [`Tab::cwd`].
         folder: String,
         /// `None` adds the tab to the focused pane; a direction makes a new, focused pane
@@ -660,6 +683,15 @@ pub enum Command {
     NextTab,
     /// Activates the previous tab in the focused pane, wrapping around.
     PreviousTab,
+    /// Activates the focused pane's tab at this index, or its last for `usize::MAX`. Ignored
+    /// past the end.
+    SelectTabIndex(usize),
+    /// Activates the tab this many places along the active workspace's tabs, every pane's in
+    /// leaf order, wrapping around, and focuses its pane.
+    CycleWorkspaceTab(isize),
+    /// Moves the focused pane's open tab one place left (`-1`) or right (`1`) in its strip.
+    /// Ignored at either end and across the line between pinned and unpinned tabs.
+    ShiftTab(isize),
 
     /// The program in the session set its title (OSC 0/2); a blank title clears it.
     SetTabTitle(SessionId, Option<String>),
@@ -874,6 +906,9 @@ impl Model {
                             TabKind::File => {
                                 TabSpec::File(self.tabs[t].file.clone().unwrap_or_default())
                             }
+                            TabKind::Processes => {
+                                TabSpec::Processes(self.tabs[t].cwd.clone().unwrap_or_default())
+                            }
                             TabKind::Tmux => unreachable!("tmux tabs are filtered out above"),
                         })
                         .collect(),
@@ -987,6 +1022,7 @@ impl Model {
                         TabSpec::Git(folder) => self.new_git_tab(folder),
                         TabSpec::AgentSetup(folder) => self.new_agent_setup_tab(folder),
                         TabSpec::File(path) => self.new_file_tab(path),
+                        TabSpec::Processes(folder) => self.new_processes_tab(folder),
                     })
                     .collect();
                 if new.is_empty() {
@@ -1103,7 +1139,8 @@ impl Model {
             | TabKind::Git
             | TabKind::Tmux
             | TabKind::AgentSetup
-            | TabKind::File => None,
+            | TabKind::File
+            | TabKind::Processes => None,
         })
     }
 
@@ -1184,7 +1221,8 @@ impl Model {
             | TabKind::Git
             | TabKind::Tmux
             | TabKind::AgentSetup
-            | TabKind::File => None,
+            | TabKind::File
+            | TabKind::Processes => None,
         })
     }
 
@@ -1294,6 +1332,8 @@ impl Model {
             }
             Command::SwapPane(direction) => self.swap_pane(direction),
             Command::RotatePanes => self.rotate_panes(),
+            Command::CyclePane(step) => self.cycle_pane(step),
+            Command::ResizePane(direction) => self.resize_pane(direction),
             // `apply` turns it into a `SelectTab`.
             Command::NextWaiting => {}
             Command::SetSplitRatio {
@@ -1307,6 +1347,7 @@ impl Model {
             Command::OpenGit { folder, split } => self.open_git(folder, split),
             Command::SetGitFolder(tab, folder) => self.set_git_folder(tab, folder),
             Command::OpenAgentSetup { folder, split } => self.open_agent_setup(folder, split),
+            Command::OpenProcesses { folder, split } => self.open_processes(folder, split),
             Command::OpenFile { path, split } => self.open_file(path, split),
             Command::SetFile(tab, path) => self.set_file(tab, &path),
             Command::OpenTmux { beside } => self.open_tmux(beside),
@@ -1345,6 +1386,9 @@ impl Model {
             }
             Command::NextTab => self.cycle_tab(1),
             Command::PreviousTab => self.cycle_tab(-1),
+            Command::SelectTabIndex(index) => self.select_tab_index(index),
+            Command::CycleWorkspaceTab(step) => self.cycle_workspace_tab(step),
+            Command::ShiftTab(step) => self.shift_tab(step),
 
             Command::SetTabTitle(session, title) => {
                 self.edit_session_tab(session, |t| t.title = non_blank(title))

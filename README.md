@@ -29,6 +29,7 @@ This terminal seeks to provide that. Run your agent, dev server, code and browse
 
 - **Browser tabs.** The system's web view (Edge on Windows, Safari's engine on macOS) with an address bar and developer tools, or Chromium on Windows, an optional download in Settings. Ctrl+click (Cmd+click on macOS) a terminal link to open it in a split.
 - **Git tabs.** A repository's changes and history in a tab, in the manner of GitHub Desktop: check files into a commit, read every diff, switch or create branches, and fetch, pull, push or publish.
+- **Processes tabs.** The commands you keep running for a project (a dev server, a test watcher), each in its own terminal, listed at the side or as tabs. Add, edit and remove them in the tab; they're saved in the project's `.macaroni/processes.toml`, and the ones marked "start on open" start whenever the tab opens, macaroni starting included.
 - **Agent setup tabs.** Claude Code's and Codex's setup, yours and the project's, in one place: instructions, settings, skills, subagents, commands, hooks and MCP servers, each with its text and a button to open it. Your `.claude` and `.codex` folders open as a workspace or a terminal in one click.
 - **File tabs.** Show a file beside your terminals: code highlighted, Markdown rendered with its images, pictures and SVGs drawn, videos and sounds played. Its name lists the folder's other files, arrows at the bottom step through them, and a folder tree of the repository can sit beside it. It follows changes as an agent writes it. Open one from the new-tab menu, with `macaroni-cli open README.md`, or by Ctrl+clicking (Cmd+clicking) a file named in a terminal; Ctrl+right-click it to open it in a VS Code tab or another app instead, and pick the default in Settings > Files. Download viewers there too to draw Mermaid, math, Graphviz, PlantUML and D2 in Markdown and in their own files.
 - **VS Code tabs** (Windows, opt-in). Download VS Code for the web from settings and open it in a tab at the pane's folder.
@@ -113,7 +114,12 @@ Turn a plugin on or off for one panel from its tab's menu (Plugins), or everywhe
 | New tab / close tab | Ctrl+Shift+T / Ctrl+Shift+W | Cmd+T / Cmd+W |
 | New workspace, switch | Ctrl+Shift+N, Ctrl+Shift+1..9 | Cmd+N, Cmd+1..9 |
 | New window | Ctrl+Alt+Shift+N | Cmd+Shift+N |
-| Move focus | Ctrl+Alt+arrows | Cmd+Alt+arrows |
+| Move focus, next pane | Ctrl+Alt+arrows, Ctrl+Shift+] / [ | Cmd+Alt+arrows, Cmd+] / [ |
+| Resize the pane | Alt+Shift+arrows | Cmd+Ctrl+arrows |
+| Tab 1..8, last tab | Alt+1..8, Alt+9 | Cmd+Option+1..8, Cmd+Option+9 |
+| Move the tab left / right | Alt+Shift+PageUp / PageDown | Cmd+Option+Shift+[ / ] |
+| Move the workspace up / down | Ctrl+Alt+Shift+PageUp / PageDown | Cmd+Ctrl+Shift+[ / ] |
+| Scroll a page, to the top / bottom | Shift+PageUp / PageDown, Ctrl+Shift+Home / End | Cmd+PageUp / PageDown, Cmd+Home / End |
 | Find, search every tab | Ctrl+F, Ctrl+Shift+G | Cmd+F, Cmd+Option+F |
 | Command history | Ctrl+Shift+K | Cmd+Shift+K |
 | Command palette | Ctrl+Shift+P | Cmd+Shift+P |
@@ -122,6 +128,19 @@ Turn a plugin on or off for one panel from its tab's menu (Plugins), or everywhe
 | Toggle sidebar | Ctrl+B | Cmd+B |
 | Keyboard to the tab strip, then the sidebar | F6 | F6 |
 | Settings | Ctrl+, | Cmd+, |
+
+**Knobs and macro keys.** F13 to F24, which no ordinary keyboard sends, are bound for a programmable keyboard (VIA, QMK). Set a knob to send F13 turned left and F14 turned right and it walks your tabs; in each pair the first key goes back and the second goes forward:
+
+| Key | Alone | With Shift | With Ctrl |
+|---|---|---|---|
+| F13 / F14 | Previous / next tab | Move the tab left / right | Resize the pane left / right |
+| F15 / F16 | Previous / next workspace | Move the workspace up / down | Resize the pane up / down |
+| F17 / F18 | Previous / next pane | Previous / next tab across the workspace's panes | Send the tab to the previous / next workspace |
+| F19 / F20 | Scroll up / down | Page up / down | To the top / bottom |
+| F21 / F22 | Zoom out / in | Previous / next window | |
+| F23 / F24 | Next tab waiting for you / jump to a pane | | |
+
+macOS only sends up to F20. Everything else (pin, mute and rename the tab or workspace, close other tabs, move the tab to a new workspace or window, the last workspace) is an action you can bind or run from the command palette.
 
 Every shortcut can be changed. Settings live in `%APPDATA%\macaroni\config.toml` (Windows) or `~/.config/macaroni/config.toml` (macOS), created on first run with every option documented.
 

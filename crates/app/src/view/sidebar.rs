@@ -353,7 +353,9 @@ impl App {
                 .iter()
                 .filter_map(|p| self.model.pane(*p))
                 .flat_map(|p| p.tabs.iter().filter_map(|t| self.model.tab(*t)))
-                .any(|t| has(&tab_title(t)) || t.cwd.as_deref().is_some_and(has))
+                .any(|t| {
+                    has(&tab_title(t, &self.config.tab_items)) || t.cwd.as_deref().is_some_and(has)
+                })
     }
 
     /// The sidebar's rows (`items`) and the New workspace button under them, padded as in the
@@ -1163,6 +1165,8 @@ pub(super) struct WorkspaceValues<'a> {
     tabs: usize,
     /// The focused pane's active tab, for `{title}`, `{dir}` and `{path}`.
     focused: Option<&'a Tab>,
+    /// What tabs show, for how `{title}` shortens a shell's directory.
+    items: &'a macaroni_config::TabItemSettings,
     /// The body of its waiting notification, if any.
     notice: Option<&'a str>,
     /// Its most urgent agent's status line ([`agent_line`]), if any.
@@ -1188,6 +1192,7 @@ impl<'a> WorkspaceValues<'a> {
                 .model
                 .pane(ws.focused)
                 .and_then(|p| app.model.tab(p.active)),
+            items: &app.config.tab_items,
             notice: app.model.workspace_notice(ws.id).map(|n| n.body.as_str()),
             agent: app.workspace_agent(ws).map(|a| agent_line(app.chrome, a).0),
             repo: app.workspace_dir(ws).and_then(|dir| app.git.get(&dir)),
@@ -1213,7 +1218,10 @@ impl<'a> WorkspaceValues<'a> {
             "index" => (self.index + 1).to_string(),
             "shortcut" if self.index < 9 => (self.index + 1).to_string(),
             "shortcut" => String::new(),
-            "title" => self.focused.map(tab_title).unwrap_or_default(),
+            "title" => self
+                .focused
+                .map(|t| tab_title(t, self.items))
+                .unwrap_or_default(),
             "tabs" => self.tabs.to_string(),
             "panes" => self.panes.to_string(),
             "summary" => self.summary(),

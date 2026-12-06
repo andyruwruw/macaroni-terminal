@@ -88,7 +88,7 @@ impl App {
                 // starts where the pane card does; never too narrow for the logo and the
                 // sidebar button.
                 container(
-                    row![title_logo(c), Space::new().width(Fill)]
+                    row![title_logo(c, self.dev_mode()), Space::new().width(Fill)]
                         // Only while the sidebar is folded away (Ctrl+B also brings it back).
                         .push(self.sidebar.collapsed.then(|| sidebar_button(c)))
                         .align_y(alignment::Vertical::Center),
@@ -278,8 +278,8 @@ impl App {
     }
 }
 
-/// The logo and app name.
-fn title_logo<'a>(c: Chrome) -> Element<'a, Message> {
+/// The logo and app name, followed by a dimmer "dev" in dev mode.
+fn title_logo<'a>(c: Chrome, dev: bool) -> Element<'a, Message> {
     row![
         container(icon(Icon::Logo, c.s.window.logo_size, c.logo)).padding(iced::Padding {
             top: LOGO_DROP,
@@ -287,6 +287,7 @@ fn title_logo<'a>(c: Chrome) -> Element<'a, Message> {
         }),
         one_line("macaroni", c.s.window.app_name_size, c.text).font(crate::fonts::LOGO)
     ]
+    .push(dev.then(|| one_line("dev", c.s.window.app_name_size, c.label).font(crate::fonts::LOGO)))
     .spacing(TITLE_SPACING)
     .align_y(alignment::Vertical::Center)
     .into()

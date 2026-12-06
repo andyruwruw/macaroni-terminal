@@ -8,7 +8,7 @@
 
 use super::{Effect, Model, Pane};
 use crate::ids::{PaneId, TabId, WorkspaceId};
-use crate::layout::{Axis, Direction, MIN_RATIO, Rect, Side, SplitNode, neighbour};
+use crate::layout::{Axis, Direction, MIN_RATIO, RESIZE_STEP, Rect, Side, SplitNode, neighbour};
 
 impl Model {
     /// A new pane holding a new terminal, not yet in any layout.
@@ -69,6 +69,40 @@ impl Model {
         let panes = ws.layout.panes(Rect::UNIT);
         if let Some(target) = neighbour(&panes, ws.focused, direction) {
             self.workspace_mut(self.active).focused = target;
+        }
+    }
+
+    /// Focuses the pane `step` places along the active workspace's leaf order, wrapping around
+    /// (`Command::CyclePane`).
+    pub(super) fn cycle_pane(&mut self, step: isize) {
+        let ws = self.active_workspace();
+        let leaves = ws.layout.leaves();
+        let at = leaves.iter().position(|p| *p == ws.focused).unwrap_or(0) as isize;
+        let next = leaves[(at + step).rem_euclid(leaves.len() as isize) as usize];
+        self.workspace_mut(self.active).focused = next;
+    }
+
+    /// Moves the nearest divider across `direction` beside the focused pane by [`RESIZE_STEP`]
+    /// (`Command::ResizePane`).
+    pub(super) fn resize_pane(&mut self, direction: Direction) {
+        let (axis, _) = axis_side(direction);
+        let step = match direction {
+            Direction::Right | Direction::Down => RESIZE_STEP,
+            Direction::Left | Direction::Up => -RESIZE_STEP,
+        };
+        let ws = self.workspace_mut(self.active);
+        let Some(path) = ws.layout.path_to(ws.focused) else {
+            return;
+        };
+        // From the pane's parent up: the first split of the axis is the divider beside it.
+        for depth in (0..path.len()).rev() {
+            if let Some(SplitNode::Split { axis: a, ratio, .. }) =
+                ws.layout.node_at_mut(&path[..depth])
+                && *a == axis
+            {
+                *ratio = (*ratio + step).clamp(MIN_RATIO, 1.0 - MIN_RATIO);
+                return;
+            }
         }
     }
 

@@ -751,6 +751,114 @@ fn file_tabs_open_in_the_files_folder_and_save() {
 }
 
 #[test]
+fn tabs_are_picked_by_place_and_walked_across_panes() {
+    let (mut model, _) = Model::new();
+    let first = model.focused_tab().id;
+    model.apply(Command::NewTab);
+    let second = model.focused_tab().id;
+    model.apply(Command::SplitPane(Direction::Right));
+    let right = model.focused_tab().id;
+
+    model.apply(Command::CyclePane(1));
+    let left_pane = model.pane_of_tab(first).unwrap();
+    assert_eq!(
+        model.active_workspace().focused,
+        left_pane,
+        "wraps to the first pane"
+    );
+
+    model.apply(Command::SelectTabIndex(0));
+    assert_eq!(model.focused_tab().id, first);
+    model.apply(Command::SelectTabIndex(usize::MAX));
+    assert_eq!(model.focused_tab().id, second);
+    model.apply(Command::SelectTabIndex(7));
+    assert_eq!(model.focused_tab().id, second, "past the end is ignored");
+
+    model.apply(Command::CycleWorkspaceTab(1));
+    assert_eq!(model.focused_tab().id, right, "on into the next pane");
+    model.apply(Command::CycleWorkspaceTab(1));
+    assert_eq!(model.focused_tab().id, first, "around to the start");
+    model.apply(Command::CycleWorkspaceTab(-1));
+    assert_eq!(model.focused_tab().id, right);
+}
+
+#[test]
+fn shifting_a_tab_stays_among_its_pinned_kind() {
+    let (mut model, _) = Model::new();
+    let a = model.focused_tab().id;
+    model.apply(Command::NewTab);
+    let b = model.focused_tab().id;
+    let pane = model.pane_of_tab(a).unwrap();
+    model.apply(Command::ShiftTab(-1));
+    assert_eq!(model.pane(pane).unwrap().tabs, vec![b, a]);
+    model.apply(Command::ShiftTab(-1));
+    assert_eq!(model.pane(pane).unwrap().tabs, vec![b, a], "already first");
+    model.apply(Command::SetTabPinned(a, true));
+    model.apply(Command::SelectTab(b));
+    model.apply(Command::ShiftTab(-1));
+    assert_eq!(
+        model.pane(pane).unwrap().tabs,
+        vec![a, b],
+        "not before a pinned tab"
+    );
+}
+
+#[test]
+fn resizing_moves_the_divider_beside_the_pane() {
+    let (mut model, _) = Model::new();
+    model.apply(Command::SplitPane(Direction::Right));
+    model.apply(Command::SplitPane(Direction::Down));
+    let ratio = |model: &Model, path: &[Side]| {
+        let mut node = &model.active_workspace().layout;
+        for side in path {
+            let SplitNode::Split { first, second, .. } = node else {
+                panic!("a leaf");
+            };
+            node = if *side == Side::First { first } else { second };
+        }
+        match node {
+            SplitNode::Split { ratio, .. } => *ratio,
+            SplitNode::Leaf(_) => panic!("a leaf"),
+        }
+    };
+    model.apply(Command::ResizePane(Direction::Left));
+    assert!(
+        (ratio(&model, &[]) - 0.45).abs() < 1e-6,
+        "the row split, above"
+    );
+    model.apply(Command::ResizePane(Direction::Down));
+    assert!((ratio(&model, &[Side::Second]) - 0.55).abs() < 1e-6);
+    for _ in 0..30 {
+        model.apply(Command::ResizePane(Direction::Right));
+    }
+    assert!(
+        (ratio(&model, &[]) - (1.0 - MIN_RATIO)).abs() < 1e-6,
+        "clamped"
+    );
+}
+
+#[test]
+fn processes_tabs_open_save_and_close_without_effects() {
+    let (mut model, _) = Model::new();
+    assert!(
+        model
+            .apply(Command::OpenProcesses {
+                folder: "/repo".into(),
+                split: Some(Direction::Right),
+            })
+            .is_empty()
+    );
+    let tab = model.focused_tab().id;
+    assert_eq!(model.tab(tab).unwrap().kind, TabKind::Processes);
+    assert_eq!(model.tab(tab).unwrap().cwd.as_deref(), Some("/repo"));
+
+    let spec = model.spec().0;
+    let (restored, _, _) = Model::restore(spec.clone());
+    assert_eq!(restored.spec().0, spec);
+    assert!(model.apply(Command::CloseTab(tab)).is_empty());
+}
+
+#[test]
 fn agent_setup_tabs_open_save_and_close_without_effects() {
     let (mut model, _) = Model::new();
     assert!(
@@ -1277,7 +1385,16 @@ fn random_command(rng: &mut Rng, model: &Model) -> Command {
         .flat_map(|p| model.pane(*p).unwrap().tabs.clone())
         .collect();
     let sessions: Vec<_> = model.sessions().collect();
-    match rng.below(34) {
+    match rng.below(40) {
+        39 => Command::CyclePane([1, -1, 2][rng.below(3)]),
+        38 => Command::ResizePane(rng.pick(&DIRECTIONS)),
+        37 => Command::SelectTabIndex([0, 1, 5, usize::MAX][rng.below(4)]),
+        36 => Command::CycleWorkspaceTab([1, -1][rng.below(2)]),
+        35 => Command::ShiftTab([1, -1][rng.below(2)]),
+        34 => Command::OpenProcesses {
+            folder: ["/repo", ""][rng.below(2)].into(),
+            split: [None, Some(rng.pick(&DIRECTIONS))][rng.below(2)],
+        },
         33 => Command::SetFile(rng.pick(&tabs), "/repo/docs/guide.md".into()),
         32 => Command::OpenFile {
             path: "/repo/README.md".into(),
@@ -1407,9 +1524,11 @@ fn random_command(rng: &mut Rng, model: &Model) -> Command {
             match model.tab(tab).unwrap().kind {
                 TabKind::Terminal(session) => Command::SessionExited(session),
                 TabKind::Browser(browser) => Command::BrowserClosed(browser),
-                TabKind::Git | TabKind::Tmux | TabKind::AgentSetup | TabKind::File => {
-                    Command::CloseTab(tab)
-                }
+                TabKind::Git
+                | TabKind::Tmux
+                | TabKind::AgentSetup
+                | TabKind::File
+                | TabKind::Processes => Command::CloseTab(tab),
             }
         }
     }

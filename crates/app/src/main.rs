@@ -81,10 +81,12 @@ mod notifications;
 mod plugins;
 mod pointer;
 mod preview;
+mod processes;
 mod rebuild;
 mod restore;
 mod right_click;
 mod session;
+mod shell_title;
 mod side_line;
 mod sounds;
 mod state;
@@ -334,6 +336,16 @@ struct App {
     file_tabs: HashMap<TabId, view::file_tab::FileTab>,
     /// File tabs show the folder tree at their left (saved with the session).
     file_tree: bool,
+    /// Each folder's processes and their terminals, for its processes tabs
+    /// (`view/processes_tab.rs`).
+    processes: HashMap<std::path::PathBuf, view::processes_tab::Group>,
+    /// Each processes tab's own state, made on first use and dropped with the tab.
+    process_tabs: HashMap<TabId, view::processes_tab::ProcessTab>,
+    /// How many process sessions were ever started, for their ids.
+    process_ids: u64,
+    /// Processes tabs show their processes as tabs rather than a list (saved with the
+    /// session).
+    processes_as_tabs: bool,
     /// What plugins show in each panel.
     plugin_rows: plugins::PluginRows,
     /// tmux control mode, by the terminal carrying it (`update/tmux.rs`).
@@ -475,6 +487,7 @@ impl App {
             .flatten();
         let sidebar = saved.as_ref().and_then(|s| s.sidebar);
         let file_tree = saved.as_ref().is_some_and(|s| s.file_tree);
+        let processes_as_tabs = saved.as_ref().is_some_and(|s| s.processes_tabs);
         let saved_windows = saved
             .as_ref()
             .map(|s| s.windows.clone())
@@ -486,6 +499,7 @@ impl App {
         let (model, effects, restored) = restore::startup(saved);
         let mut app = Self::with_defaults(model, restored, first_command, config_dir);
         app.file_tree = file_tree;
+        app.processes_as_tabs = processes_as_tabs;
         // `Model::restore` keeps the saved order of workspaces and of each one's panes.
         for (ws, commands) in app.model.all_workspaces().iter().zip(&saved_commands) {
             app.history.restore(ws.id, &ws.layout.leaves(), commands);
@@ -579,6 +593,10 @@ impl App {
             file_tabs: HashMap::new(),
             plugin_rows: plugins::PluginRows::default(),
             file_tree: false,
+            processes: HashMap::new(),
+            process_tabs: HashMap::new(),
+            process_ids: 0,
+            processes_as_tabs: false,
             tmux: HashMap::new(),
             tmux_ids: 0,
             pane_letters: false,
@@ -847,6 +865,12 @@ impl App {
                         .map(|tab| self.agent_update(tab, view::agent_tab::AgentMessage::Refresh)),
                 )
             }
+            Message::Processes(tab, message) => self.processes_update(tab, message),
+            Message::ProcessesTab(pane) => self.open_processes_tab(pane),
+            Message::ProcessTick => {
+                self.processes_tick();
+                Task::none()
+            }
             Message::File(tab, message) => self.file_update(tab, message),
             Message::PickFile(pane) => self.pick_file(pane),
             Message::OpenFile(pane, path) => self.open_file_tab(pane, path),
@@ -904,6 +928,7 @@ impl App {
             Message::NewTabWith(pane, index) => self.new_tab_with(pane, index),
             Message::NewSshTab(pane, index) => self.new_ssh_tab(pane, index),
             Message::NewBrowserIn(pane) => self.new_browser_in(pane),
+            Message::NewTabMenu(pane) => self.open_focus_menu(state::KeyFocus::Add(pane)),
             Message::OpenVsCode(pane) => self.open_vscode_in(pane),
             Message::VsCodeTab(pane) => self.vscode_tab(pane),
             Message::VsCodeReady(listening) => self.vscode_ready(listening),
@@ -938,6 +963,7 @@ impl App {
         match tab.kind {
             TabKind::Terminal(session) => Some(session),
             TabKind::Tmux => self.tmux_focused_pane(tab.id),
+            TabKind::Processes => self.process_session(tab.id),
             TabKind::Browser(_) | TabKind::Git | TabKind::AgentSetup | TabKind::File => None,
         }
     }
@@ -989,6 +1015,11 @@ impl App {
             Subscription::none()
         } else {
             Subscription::run(agent_ticks)
+        };
+        let processes = if self.shown_processes_tabs().is_empty() {
+            Subscription::none()
+        } else {
+            Subscription::run(process_ticks)
         };
         let files = if self.shown_file_tabs().is_empty() {
             Subscription::none()
@@ -1082,6 +1113,7 @@ impl App {
             notifications::clicks(),
             git,
             agent_setup,
+            processes,
             files,
             plugins,
             vscode,
@@ -1363,6 +1395,25 @@ fn agent_ticks() -> impl Stream<Item = Message> {
         });
         while receiver.next().await.is_some() {
             let _ = output.send(Message::AgentTick).await;
+        }
+    })
+}
+
+/// [`Message::ProcessTick`] every [`view::processes_tab::PROCESS_TICK`], from a thread that
+/// stops once the subscription is dropped.
+fn process_ticks() -> impl Stream<Item = Message> {
+    iced::stream::channel(1, async |mut output| {
+        let (sender, mut receiver) = unbounded();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(view::processes_tab::PROCESS_TICK);
+                if sender.unbounded_send(()).is_err() {
+                    break;
+                }
+            }
+        });
+        while receiver.next().await.is_some() {
+            let _ = output.send(Message::ProcessTick).await;
         }
     })
 }

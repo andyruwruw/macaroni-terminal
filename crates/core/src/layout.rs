@@ -110,6 +110,10 @@ pub struct Divider {
 /// `MIN_RATIO..=1.0 - MIN_RATIO` so a dragged divider can't make a pane vanish.
 pub const MIN_RATIO: f32 = 0.05;
 
+/// How far [`Command::ResizePane`](crate::Command::ResizePane) moves a divider, as a share of
+/// its split.
+pub const RESIZE_STEP: f32 = 0.05;
+
 impl SplitNode {
     /// Every pane in the tree, in leaf order (left to right, top to bottom).
     pub fn leaves(&self) -> Vec<PaneId> {
@@ -242,6 +246,21 @@ impl SplitNode {
             Self::Split { first, second, .. } => {
                 first.map_leaves(to);
                 second.map_leaves(to);
+            }
+        }
+    }
+
+    /// The path from this node to `pane`'s leaf, or `None` if it isn't in this tree.
+    pub(crate) fn path_to(&self, pane: PaneId) -> Option<Vec<Side>> {
+        match self {
+            Self::Leaf(p) => (*p == pane).then(Vec::new),
+            Self::Split { first, second, .. } => {
+                let (side, mut rest) = match first.path_to(pane) {
+                    Some(rest) => (Side::First, rest),
+                    None => (Side::Second, second.path_to(pane)?),
+                };
+                rest.insert(0, side);
+                Some(rest)
             }
         }
     }

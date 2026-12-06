@@ -212,6 +212,7 @@ pub fn kind_name(kind: &TabKind) -> &'static str {
         TabKind::Tmux => "tmux",
         TabKind::AgentSetup => "agent_setup",
         TabKind::File => "file",
+        TabKind::Processes => "processes",
     }
 }
 

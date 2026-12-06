@@ -303,7 +303,8 @@ impl App {
             | TabKind::Git
             | TabKind::Tmux
             | TabKind::AgentSetup
-            | TabKind::File => None,
+            | TabKind::File
+            | TabKind::Processes => None,
         };
         panes
             .iter()
@@ -369,6 +370,7 @@ impl App {
                 tab.0
             )),
             TabKind::File => Err(format!("tab {} is a file tab, not a terminal", tab.0)),
+            TabKind::Processes => Err(format!("tab {} is a processes tab, not a terminal", tab.0)),
             TabKind::Tmux => Err(format!(
                 "tab {} is a tmux window; its panes aren't addressable yet",
                 tab.0
@@ -786,6 +788,7 @@ fn tab_info(tab: &Tab, pane: &Pane) -> TabInfo {
             TabKind::Tmux => macaroni_ipc::TabKind::Tmux,
             TabKind::AgentSetup => macaroni_ipc::TabKind::AgentSetup,
             TabKind::File => macaroni_ipc::TabKind::File,
+            TabKind::Processes => macaroni_ipc::TabKind::Processes,
         },
         url: tab.url.clone(),
         // A Git tab has no title of its own; its folder says which it is, and a file tab's

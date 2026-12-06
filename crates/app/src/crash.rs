@@ -82,6 +82,7 @@ pub fn note_message(message: &Message) {
             | Message::SaveTick
             | Message::GitTick
             | Message::AgentTick
+            | Message::ProcessTick
             | Message::FileTick
             | Message::PluginTick
             | Message::TmuxBounds(..)

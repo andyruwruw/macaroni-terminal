@@ -60,7 +60,7 @@ pub struct Plugin {
     /// `"any"` for any agent); empty, it applies with or without one.
     pub agents: Vec<String>,
     /// Kinds of panel it applies to (`"terminal"`, `"browser"`, `"git"`, `"file"`, `"tmux"`,
-    /// `"agent_setup"`, or `"any"`).
+    /// `"agent_setup"`, `"processes"`, or `"any"`).
     pub kinds: Vec<String>,
     /// Whether it's on in the panels it applies to, unless a panel says otherwise.
     pub on: bool,

@@ -10,7 +10,7 @@ mod actions;
 pub(crate) use actions::same_dir;
 
 mod browser;
-mod config;
+pub(crate) mod config;
 mod dividers;
 mod effects;
 mod items;

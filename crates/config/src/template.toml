@@ -202,8 +202,21 @@
 # Show the muted mark.
 # status_icons = true
 # close_button = true
-# Buttons at the right of each tab strip: a terminal, a browser, and VS Code when it's installed.
+# Buttons at the right of each tab strip that open the featured panels; the + after the tabs
+# lists the rest.
 # new_buttons = true
+# Up to 3 panels to feature, left to right: terminal, browser, git, agent_setup, processes,
+# file, vscode.
+# featured = ["terminal", "browser", "processes"]
+# Shells often title a tab with their directory, like "MINGW64:/c/Users/me/code" or
+# "me@host: ~/code". Unless full_title is on, such a title drops the parts below that are off.
+# full_title = false
+# Keep the "me@host:" part.
+# title_host = false
+# Keep the shell's environment, like Git Bash's "MINGW64:".
+# title_system = false
+# Show the home directory as "~".
+# title_home = true
 
 # The look of the app around the terminals: sizes, spacing, corner radii, border widths and text
 # sizes, by part of the window. Everything here is also in the settings dialog (Layout and
@@ -367,8 +380,23 @@
 #          previous_prompt, next_prompt, copy_output, agent_dashboard, jump_to_pane,
 #          reopen_tab, save_scrollback, search_workspace, search_all, new_window,
 #          close_window, move_to_new_window, git_tab, focus_next_region,
-#          focus_previous_region, command_history, agent_setup, open_file,
-#          rebuild_from_source.
+#          focus_previous_region, command_history, agent_setup, processes, open_file,
+#          rebuild_from_source, tab_1 ... tab_9, last_tab, next_tab_in_workspace,
+#          previous_tab_in_workspace, move_tab_left, move_tab_right, move_tab_to_next_workspace,
+#          move_tab_to_previous_workspace, move_tab_to_new_workspace, move_tab_to_new_window,
+#          rename_tab, pin_tab, mute_tab, close_other_tabs, next_pane, previous_pane,
+#          resize_left, resize_right, resize_up, resize_down, last_workspace, move_workspace_up,
+#          move_workspace_down, rename_workspace, pin_workspace, mute_workspace, next_window,
+#          previous_window, scroll_up, scroll_down, scroll_page_up, scroll_page_down,
+#          scroll_to_top, scroll_to_bottom.
+#
+# Keys: letters, digits, punctuation, tab, enter, escape, space, backspace, delete, insert,
+# home, end, pageup, pagedown, left, right, up, down, and f1 to f24. F13 to F24 are free for a
+# programmable keyboard's knobs and macro keys (VIA, QMK). In each pair the first key goes back
+# and the second forward: by default F13/F14 walk tabs, F15/F16 workspaces, F17/F18 panes,
+# F19/F20 scroll, F21/F22 zoom, F23 the next waiting tab and F24 jumps to a pane; with Shift they move tabs and workspaces, walk every tab in the workspace, page and
+# switch windows, and with Ctrl they resize panes, send the tab to another workspace and scroll
+# to the top or bottom.
 #
 # "ctrl+shift+t" = "none"
 # "alt+t" = "new_tab"

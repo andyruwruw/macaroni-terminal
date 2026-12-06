@@ -15,6 +15,7 @@ use iced::widget::{
     Space, column, container, mouse_area, row, scrollable, stack, text, text_input, tooltip,
 };
 use iced::{Border, Color, Element, Fill, Length, alignment};
+use macaroni_config::TabItemSettings;
 use macaroni_core::{Command, Pane, PaneId, Tab, TabId, TabKind};
 
 use super::drag::insertion_line;
@@ -30,7 +31,9 @@ use crate::pointer::{Halves, Pointer};
 use crate::right_click::RightClick;
 use crate::state::KeyFocus;
 use crate::theme::{Chrome, workspace_color};
-use crate::{App, Dragged, DropTarget, MenuTarget, Message, Renaming, anim, glass, label};
+use crate::{
+    App, Dragged, DropTarget, MenuTarget, Message, Renaming, anim, glass, label, shell_title,
+};
 
 /// How long the pointer rests on a tab before its tooltip shows.
 const TIP_DELAY: Duration = Duration::from_millis(500);
@@ -114,15 +117,15 @@ pub(super) fn strip_scrollbar_room(c: Chrome) -> f32 {
 }
 
 /// What a tab's badge says: what a trigger set, else `[tab_items] badge` filled in.
-fn tab_badge(c: Chrome, template: &str, tab: &Tab, index: usize) -> String {
+fn tab_badge(c: Chrome, items: &TabItemSettings, tab: &Tab, index: usize) -> String {
     tab.badge
         .clone()
-        .unwrap_or_else(|| tab_text(c, template, tab, index))
+        .unwrap_or_else(|| tab_text(c, items, &items.badge, tab, index))
 }
 
 /// `template` from `[tab_items]` filled in for `tab`, the `index`th in its pane.
-fn tab_text(c: Chrome, template: &str, tab: &Tab, index: usize) -> String {
-    label::fill(template, |key| tab_value(c, tab, index, key))
+fn tab_text(c: Chrome, items: &TabItemSettings, template: &str, tab: &Tab, index: usize) -> String {
+    label::fill(template, |key| tab_value(c, items, tab, index, key))
 }
 
 impl App {
@@ -182,9 +185,8 @@ impl App {
         strip.into()
     }
 
-    /// Icon buttons that open a terminal (the default shell), a browser, a Git tab, and VS Code
-    /// at the active tab's folder (a VS Code tab once downloaded, else the desktop app if installed),
-    /// each in `pane` and named on hover.
+    /// Icon buttons that open the featured panels (`[tab_items] featured`, see
+    /// [`App::strip_buttons`]) in `pane`, each named on hover.
     fn new_tab_buttons(&self, pane: PaneId) -> Element<'_, Message> {
         let c = self.chrome;
         let buttons = self
@@ -225,8 +227,10 @@ impl App {
             return 0.0;
         }
         let c = self.chrome;
-        let code = self.vscode_web.installed || self.vscode.is_some();
-        let count = if code { 4.0 } else { 3.0 };
+        let count = self.config.tab_items.featured.len() as f32;
+        if count == 0.0 {
+            return 0.0;
+        }
         count * tab_row(c) + (count - 1.0) * NEW_BUTTON_SPACING + tab_spacing(c)
     }
 
@@ -253,12 +257,12 @@ impl App {
                     return pinned_width;
                 }
                 let text = truncate(
-                    &tab_text(c, &items.title, tab, index),
+                    &tab_text(c, items, &items.title, tab, index),
                     c.s.tabs.max_title_chars as usize,
                 )
                 .chars()
                 .count()
-                    + tab_badge(c, &items.badge, tab, index).chars().count();
+                    + tab_badge(c, items, tab, index).chars().count();
                 // Rough widths: per title character, and for the icon, padding, close button
                 // and spacing.
                 text as f32 * c.s.tabs.title_size * CHAR_WIDTH
@@ -370,7 +374,9 @@ impl App {
         let tint = workspace_color(tab.color.as_deref()).unwrap_or(c.text);
         let title = row![
             draw_glyph(tab_icon(tab), c.s.tabs.icon_size, tint, 1.0),
-            text(tab_title(tab)).size(c.s.tabs.title_size).color(c.text),
+            text(tab_title(tab, &self.config.tab_items))
+                .size(c.s.tabs.title_size)
+                .color(c.text),
         ]
         .spacing(c.s.tabs.part_spacing)
         .align_y(alignment::Vertical::Center);
@@ -434,8 +440,8 @@ impl App {
         }
         // One line, clipped: tabs shrink to share the strip (and then scroll) instead of
         // wrapping, which would make the header taller and resize everything below it.
-        let title = tab_text(c, &items.title, tab, index);
-        let badge = tab_badge(c, &items.badge, tab, index);
+        let title = tab_text(c, items, &items.title, tab, index);
+        let badge = tab_badge(c, items, tab, index);
         // A trigger's badge is news, in the attention color; the configured one is a label.
         let badge_color = if tab.badge.is_some() {
             c.attention
@@ -672,7 +678,8 @@ fn tab_scroller<'a>(
     .into()
 }
 
-/// The `+` box after a pane's tabs: a new tab, or on right-click a menu of what to open.
+/// The `+` box after a pane's tabs: a menu of what to open, under it on a click or at the
+/// cursor on a right-click.
 fn new_tab_button<'a>(c: Chrome, pane: PaneId) -> Element<'a, Message> {
     // Flush, like a tab that isn't open: a pane border taller, its bottom border on the card's.
     let hang = if tabs_flush(c) {
@@ -686,7 +693,7 @@ fn new_tab_button<'a>(c: Chrome, pane: PaneId) -> Element<'a, Message> {
             AddBox::Tab,
             Length::Fixed(c.s.tabs.height),
             c.s.tabs.height + hang,
-            Message::Commands(vec![Command::FocusPane(pane), Command::NewTab]),
+            Message::NewTabMenu(pane),
         ),
         move |at| Message::MenuOpen(MenuTarget::NewTab(pane), at),
     )
@@ -757,7 +764,8 @@ pub(super) fn tab_icon(tab: &Tab) -> Glyph {
 }
 
 /// The default icon for a tab's kind: a globe for a browser, arrows between branches for a Git
-/// tab, a robot for an agent setup tab, a page for a file tab, a terminal prompt otherwise.
+/// tab, a robot for an agent setup tab, a page for a file tab, a pulse for a processes tab, a
+/// terminal prompt otherwise.
 pub(super) fn tab_kind_icon(tab: &Tab) -> Icon {
     match tab.kind {
         TabKind::Browser(_) => Icon::Globe,
@@ -765,15 +773,22 @@ pub(super) fn tab_kind_icon(tab: &Tab) -> Icon {
         TabKind::Tmux => Icon::Columns,
         TabKind::AgentSetup => Icon::Bot,
         TabKind::File => Icon::FileText,
+        TabKind::Processes => Icon::Activity,
         TabKind::Terminal(_) => Icon::Terminal,
     }
 }
 
 /// What a tab's templates can show (`[tab_items]`); `index` is its place in its pane. `None`
 /// for an unknown placeholder, which [`label::fill`] leaves as typed.
-fn tab_value(c: Chrome, tab: &Tab, index: usize, key: &str) -> Option<String> {
+fn tab_value(
+    c: Chrome,
+    items: &TabItemSettings,
+    tab: &Tab,
+    index: usize,
+    key: &str,
+) -> Option<String> {
     Some(match key {
-        "title" => tab_title(tab),
+        "title" => tab_title(tab, items),
         "name" => tab.name.clone().unwrap_or_default(),
         "index" => (index + 1).to_string(),
         "kind" => match tab.kind {
@@ -783,6 +798,7 @@ fn tab_value(c: Chrome, tab: &Tab, index: usize, key: &str) -> Option<String> {
             TabKind::Tmux => "tmux".to_owned(),
             TabKind::AgentSetup => "Agent setup".to_owned(),
             TabKind::File => "File".to_owned(),
+            TabKind::Processes => "Processes".to_owned(),
         },
         "dir" => tab_dir(tab),
         "path" => tab.cwd.clone().unwrap_or_default(),
@@ -817,10 +833,17 @@ pub(super) fn tab_dir(tab: &Tab) -> String {
         .unwrap_or_default()
 }
 
-/// A tab's label: the user's name for it, the program's or page's title, else what it is.
-pub fn tab_title(tab: &Tab) -> String {
-    if let Some(label) = tab.label() {
-        return label.to_owned();
+/// A tab's label: the user's name for it, the program's or page's title (a shell's directory
+/// shortened as `items` says), else what it is.
+pub fn tab_title(tab: &Tab, items: &TabItemSettings) -> String {
+    if let Some(name) = &tab.name {
+        return name.clone();
+    }
+    if let Some(title) = &tab.title {
+        return match tab.kind {
+            TabKind::Terminal(_) | TabKind::Tmux => shell_title::shorten(title, items),
+            _ => title.clone(),
+        };
     }
     match tab.kind {
         TabKind::Terminal(_) => "Terminal".to_owned(),
@@ -838,6 +861,10 @@ pub fn tab_title(tab: &Tab) -> String {
         TabKind::AgentSetup => match tab_dir(tab) {
             dir if dir.is_empty() => "Agent setup".to_owned(),
             dir => format!("Agent setup: {dir}"),
+        },
+        TabKind::Processes => match tab_dir(tab) {
+            dir if dir.is_empty() => "Processes".to_owned(),
+            dir => format!("Processes: {dir}"),
         },
         TabKind::File => tab
             .file

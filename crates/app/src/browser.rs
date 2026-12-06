@@ -242,8 +242,8 @@ pub fn shortcuts(
 }
 
 /// A Windows virtual-key code as the iced key a US layout produces, for the keymap. Only the
-/// keys default shortcuts use (letters, digits, Tab, Enter, arrows, `,` `[` `]` `=` `-`); `None`
-/// for the rest.
+/// keys default shortcuts use (letters, digits, Tab, Enter, arrows, Page Up and Down, Home, End,
+/// F1 to F24, `,` `[` `]` `=` `-` `` ` ``); `None` for the rest.
 fn iced_key(vk: u32) -> Option<(Key, Physical)> {
     const LETTERS: [Code; 26] = [
         Code::KeyA,
@@ -285,6 +285,32 @@ fn iced_key(vk: u32) -> Option<(Key, Physical)> {
         Code::Digit8,
         Code::Digit9,
     ];
+    const FUNCTION_KEYS: [(Named, Code); 24] = [
+        (Named::F1, Code::F1),
+        (Named::F2, Code::F2),
+        (Named::F3, Code::F3),
+        (Named::F4, Code::F4),
+        (Named::F5, Code::F5),
+        (Named::F6, Code::F6),
+        (Named::F7, Code::F7),
+        (Named::F8, Code::F8),
+        (Named::F9, Code::F9),
+        (Named::F10, Code::F10),
+        (Named::F11, Code::F11),
+        (Named::F12, Code::F12),
+        (Named::F13, Code::F13),
+        (Named::F14, Code::F14),
+        (Named::F15, Code::F15),
+        (Named::F16, Code::F16),
+        (Named::F17, Code::F17),
+        (Named::F18, Code::F18),
+        (Named::F19, Code::F19),
+        (Named::F20, Code::F20),
+        (Named::F21, Code::F21),
+        (Named::F22, Code::F22),
+        (Named::F23, Code::F23),
+        (Named::F24, Code::F24),
+    ];
     let character =
         |c: char, code: Code| Some((Key::Character(c.to_string().into()), Physical::Code(code)));
     let named = |n: Named, code: Code| Some((Key::Named(n), Physical::Code(code)));
@@ -308,6 +334,16 @@ fn iced_key(vk: u32) -> Option<(Key, Physical)> {
         0xBD => character('-', Code::Minus),
         0xDB => character('[', Code::BracketLeft),
         0xDD => character(']', Code::BracketRight),
+        0xC0 => character('`', Code::Backquote),
+        0x21 => named(Named::PageUp, Code::PageUp),
+        0x22 => named(Named::PageDown, Code::PageDown),
+        0x23 => named(Named::End, Code::End),
+        0x24 => named(Named::Home, Code::Home),
+        0x70..=0x87 => {
+            let i = (vk - 0x70) as usize;
+            let (n, code) = FUNCTION_KEYS[i];
+            named(n, code)
+        }
         _ => None,
     }
 }

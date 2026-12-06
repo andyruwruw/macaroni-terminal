@@ -317,6 +317,12 @@ pub(crate) enum Message {
     AgentSetupTab(PaneId),
     /// Time to read the agent setup tabs on screen again.
     AgentTick,
+    /// Something in a processes tab.
+    Processes(TabId, view::processes_tab::ProcessMessage),
+    /// Opens a processes tab in the pane, for its workspace's folder.
+    ProcessesTab(PaneId),
+    /// Time to read the files of the processes tabs on screen again.
+    ProcessTick,
     /// Something in a file tab.
     File(TabId, view::file_tab::FileMessage),
     /// Asks for a file, to open in a file tab in the pane.
@@ -411,6 +417,8 @@ pub(crate) enum Message {
     Nav(BrowserId, Nav),
     /// The new-tab menu's "Browser": opens the home page in a new tab in the pane.
     NewBrowserIn(PaneId),
+    /// Opens the new tab menu under the pane's `+` button.
+    NewTabMenu(PaneId),
     /// Opens the pane's directory in VS Code.
     OpenVsCode(PaneId),
     /// Opens VS Code for the web in a browser tab in the pane, at its directory.

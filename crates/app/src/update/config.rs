@@ -150,7 +150,7 @@ impl App {
 }
 
 /// The terminal's shape for a `[terminal] cursor_style`.
-pub(super) fn cursor_shape(style: CursorStyle) -> CursorShape {
+pub(crate) fn cursor_shape(style: CursorStyle) -> CursorShape {
     match style {
         CursorStyle::Block => CursorShape::Block,
         CursorStyle::Underline => CursorShape::Underline,

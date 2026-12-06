@@ -376,7 +376,11 @@ impl App {
                     };
                     found.push(Scrollback {
                         tab,
-                        place: format!("{} \u{b7} {}", super::tabs::tab_title(t), ws.name),
+                        place: format!(
+                            "{} \u{b7} {}",
+                            super::tabs::tab_title(t, &self.config.tab_items),
+                            ws.name
+                        ),
                         lines: running
                             .session
                             .all_text()
@@ -448,7 +452,11 @@ impl App {
                     .unwrap_or_default();
                 Some(Item {
                     target: Target::Tab(tab),
-                    label: format!("{}: {}", super::tabs::tab_title(t), notice.body),
+                    label: format!(
+                        "{}: {}",
+                        super::tabs::tab_title(t, &self.config.tab_items),
+                        notice.body
+                    ),
                     detail: ws,
                     icon: Icon::Bell,
                 })
@@ -506,7 +514,7 @@ impl App {
                     };
                     items.push(Item {
                         target: Target::Tab(tab),
-                        label: super::tabs::tab_title(t),
+                        label: super::tabs::tab_title(t, &self.config.tab_items),
                         detail: ws.name.clone(),
                         icon: match t.kind {
                             macaroni_core::TabKind::Terminal(_) => Icon::Terminal,
@@ -515,6 +523,7 @@ impl App {
                             macaroni_core::TabKind::Tmux => Icon::Columns,
                             macaroni_core::TabKind::AgentSetup => Icon::Bot,
                             macaroni_core::TabKind::File => Icon::FileText,
+                            macaroni_core::TabKind::Processes => Icon::Activity,
                         },
                     });
                 }

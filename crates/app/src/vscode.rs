@@ -4,7 +4,9 @@
 //! Nothing is downloaded until the user asks (Settings > Integrations > VS Code, which calls
 //! [`install`]): the CLI (about 10 MB) goes to [`dir`], fetched with the system's `curl` and
 //! unpacked with its `tar`. The CLI then downloads the VS Code server itself, into the same
-//! folder, the first time a tab loads.
+//! folder, the first time a tab loads. That build is kept: later starts pin it with
+//! `--commit-id`, since `serve-web` otherwise downloads every new release (weekly, about 600 MB)
+//! on the next tab. [`WebVsCode::update`] lets one start fetch the newest again.
 //!
 //! [`WebVsCode`] is the app's side: whether it's installed, the running [`Server`], and the tabs
 //! waiting for it to listen. The server binds 127.0.0.1 only and needs a connection token,
@@ -125,6 +127,30 @@ pub fn uninstall() -> Result<(), String> {
     }
 }
 
+/// The CLI's folder of VS Code server builds, one per commit.
+fn serve_web() -> PathBuf {
+    dir().join("cli-data").join("serve-web")
+}
+
+/// The server build on disk the next start runs: the head of `lru.json` (the newest), if its
+/// folder is there.
+fn kept_build() -> Option<String> {
+    let serve_web = serve_web();
+    let bytes = std::fs::read(serve_web.join("lru.json")).ok()?;
+    let newest = serde_json::from_slice::<Vec<String>>(&bytes)
+        .ok()?
+        .into_iter()
+        .next()?;
+    serve_web.join(&newest).is_dir().then_some(newest)
+}
+
+/// The VS Code version of [`kept_build`], from its `product.json`.
+pub fn version() -> Option<String> {
+    let bytes = std::fs::read(serve_web().join(kept_build()?).join("product.json")).ok()?;
+    let product: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    Some(product.get("version")?.as_str()?.to_owned())
+}
+
 /// Deletes every VS Code server build in `serve_web` (the CLI's `cli-data/serve-web`) but the
 /// newest. The CLI downloads a build per VS Code release (about 600 MB each) and keeps the last
 /// five, which grew past 3 GB; only the newest is ever started. `lru.json` lists them newest
@@ -177,8 +203,10 @@ pub struct Server {
 
 impl Server {
     /// Starts the CLI on the saved port and token (new ones when there are none, or the port is
-    /// taken), hidden, logging to `server.log` in [`dir`]. Returns before it listens.
-    fn start() -> io::Result<Self> {
+    /// taken), hidden, logging to `server.log` in [`dir`]. It runs the build on disk unless
+    /// `latest` (or there is none), when the CLI fetches VS Code's newest release on the first
+    /// load. Returns before it listens.
+    fn start(latest: bool) -> io::Result<Self> {
         let dir = dir();
         let (saved_port, token) = saved().unwrap_or_else(|| (0, new_token()));
         let port = if port_free(saved_port) {
@@ -188,7 +216,7 @@ impl Server {
         };
         std::fs::write(dir.join("connection"), format!("{port} {token}"))?;
         let log = File::create(dir.join("server.log"))?;
-        prune_servers(&dir.join("cli-data").join("serve-web"));
+        prune_servers(&serve_web());
         let mut command = Command::new(cli());
         command
             .arg("serve-web")
@@ -205,6 +233,9 @@ impl Server {
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log);
+        if let Some(build) = kept_build().filter(|_| !latest) {
+            command.args(["--commit-id", &build]);
+        }
         hide_window(&mut command);
         Ok(Self {
             child: command.spawn()?,
@@ -369,6 +400,9 @@ pub struct WebVsCode {
     pub ready: bool,
     /// Tabs asked for before it listened, opened once it does.
     pub waiting: Vec<Waiting>,
+    /// Whether the next start fetches VS Code's newest release instead of running the build on
+    /// disk; set by Settings' Update.
+    pub update: bool,
 }
 
 /// A VS Code tab asked for before the server listened.
@@ -405,8 +439,9 @@ impl WebVsCode {
         if let Some(server) = &self.server {
             return (!self.ready).then_some(server.port);
         }
-        match Server::start() {
+        match Server::start(self.update) {
             Ok(server) => {
+                self.update = false;
                 let port = server.port;
                 self.server = Some(server);
                 self.ready = false;
@@ -424,6 +459,12 @@ impl WebVsCode {
         self.server = None;
         self.ready = false;
         self.waiting.clear();
+    }
+
+    /// Stops the server so the next VS Code tab starts it on VS Code's newest release.
+    pub fn update(&mut self) {
+        self.stop();
+        self.update = true;
     }
 
     /// Whether `url` is a VS Code tab's address: on the running server's port, or before it

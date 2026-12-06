@@ -56,7 +56,8 @@ pub enum NamedKey {
     Up,
     /// `down`.
     Down,
-    /// `f1` to `f12`; the number is 1 to 12.
+    /// `f1` to `f24`; the number is 1 to 24. F13 and up are on few keyboards, which makes them
+    /// good keys for a programmable keyboard's knobs and macro keys to send.
     F(u8),
 }
 
@@ -123,7 +124,7 @@ impl FromStr for Chord {
 }
 
 /// The key part of a chord, already lowercased: one letter, digit or punctuation character, or
-/// a key name. `None` if it's none of those (including `f0` and `f13` and up).
+/// a key name. `None` if it's none of those (including `f0` and `f25` and up).
 fn parse_key(key: &str) -> Option<ChordKey> {
     let mut chars = key.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
@@ -153,7 +154,7 @@ fn parse_key(key: &str) -> Option<ChordKey> {
         "up" => NamedKey::Up,
         "down" => NamedKey::Down,
         f if f.starts_with('f') => match f[1..].parse::<u8>() {
-            Ok(n @ 1..=12) => NamedKey::F(n),
+            Ok(n @ 1..=24) => NamedKey::F(n),
             _ => return None,
         },
         _ => return None,
@@ -202,7 +203,8 @@ mod tests {
                 .0
                 .contains("banana")
         );
-        assert!("f13".parse::<Chord>().is_err());
+        assert_eq!(chord("shift+f24").key, ChordKey::Named(NamedKey::F(24)));
+        assert!("f25".parse::<Chord>().is_err());
         assert!("".parse::<Chord>().is_err());
     }
 }

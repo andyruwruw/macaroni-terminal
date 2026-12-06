@@ -293,6 +293,8 @@ pub enum SettingsMessage {
     VsCode(bool),
     /// Stop VS Code's server; the next VS Code tab starts it again.
     VsCodeStop,
+    /// Stop VS Code's server; the next VS Code tab starts it on VS Code's newest release.
+    VsCodeUpdate,
     /// Download (`true`) or remove Chromium for browser tabs.
     Chromium(bool),
     /// Download (`true`) or remove a viewer extension for file tabs.
@@ -704,6 +706,10 @@ impl App {
                 self.vscode_web.stop();
                 return Task::none();
             }
+            SettingsMessage::VsCodeUpdate => {
+                self.vscode_web.update();
+                return Task::none();
+            }
             _ => {}
         }
         let Some(settings) = &mut self.settings else {
@@ -899,6 +905,7 @@ impl App {
             | SettingsMessage::Reveal(..)
             | SettingsMessage::VsCode(_)
             | SettingsMessage::VsCodeStop
+            | SettingsMessage::VsCodeUpdate
             | SettingsMessage::Chromium(_)
             | SettingsMessage::Viewer(..)
             | SettingsMessage::PickApp => {}

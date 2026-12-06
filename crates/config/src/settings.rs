@@ -497,6 +497,20 @@ impl Default for WorkspaceItemSettings {
     }
 }
 
+/// The panels a tab strip can feature as buttons (`[tab_items] featured`).
+pub const PANEL_KINDS: [&str; 7] = [
+    "terminal",
+    "browser",
+    "git",
+    "agent_setup",
+    "processes",
+    "file",
+    "vscode",
+];
+
+/// How many panels a tab strip features at most.
+pub const MAX_FEATURED: usize = 3;
+
 /// `[tab_items]`: what a tab in a pane's strip shows; templates as for
 /// [`WorkspaceItemSettings`]. Pinned tabs show only their icon whatever this says.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -512,8 +526,22 @@ pub struct TabItemSettings {
     pub status_icons: bool,
     /// The tab's close button.
     pub close_button: bool,
-    /// Buttons at the right of each tab strip that open a terminal, a browser or VS Code.
+    /// Buttons at the right of each tab strip that open the [`TabItemSettings::featured`]
+    /// panels.
     pub new_buttons: bool,
+    /// The panels the strip's buttons open, left to right, by [`PANEL_KINDS`] name; at most
+    /// [`MAX_FEATURED`]. The strip's `+` menu lists the rest.
+    pub featured: Vec<String>,
+    /// A program's title exactly as it was sent. Off, a title that is a directory (as shells
+    /// set it, like `MINGW64:/c/Users/me/code` or `me@host: ~/code`) is shortened as the
+    /// `title_*` settings say.
+    pub full_title: bool,
+    /// Keeps the `user@host:` before a directory title.
+    pub title_host: bool,
+    /// Keeps the shell's environment before a directory title, like Git Bash's `MINGW64:`.
+    pub title_system: bool,
+    /// Writes the home directory at the start of a directory title as `~`.
+    pub title_home: bool,
 }
 
 impl Default for TabItemSettings {
@@ -525,6 +553,13 @@ impl Default for TabItemSettings {
             status_icons: true,
             close_button: true,
             new_buttons: true,
+            featured: ["terminal", "browser", "processes"]
+                .map(str::to_owned)
+                .to_vec(),
+            full_title: false,
+            title_host: false,
+            title_system: false,
+            title_home: true,
         }
     }
 }
@@ -783,6 +818,19 @@ impl Config {
                 a.cursor_thickness
             ));
         }
+        let featured = &file.tab_items.featured;
+        if featured.len() > MAX_FEATURED {
+            return Err(format!(
+                "tab_items.featured lists at most {MAX_FEATURED} panels, got {}",
+                featured.len()
+            ));
+        }
+        if let Some(kind) = featured.iter().find(|k| !PANEL_KINDS.contains(&k.as_str())) {
+            return Err(format!(
+                "tab_items.featured: unknown panel \"{kind}\" (one of {})",
+                PANEL_KINDS.join(", ")
+            ));
+        }
         if let Some(n) = file.ssh.iter().position(|p| p.host.trim().is_empty()) {
             return Err(format!("ssh entry {} has no host", n + 1));
         }
@@ -923,6 +971,29 @@ mod tests {
                 color.name
             );
         }
+    }
+
+    #[test]
+    fn featured_panels_are_known_and_at_most_three() {
+        let config = parse(
+            "[tab_items]
+featured = [\"git\", \"vscode\"]
+",
+        )
+        .unwrap();
+        assert_eq!(config.tab_items.featured, ["git", "vscode"]);
+        assert!(
+            parse(
+                "[tab_items]
+featured = [\"shell\"]
+"
+            )
+            .is_err()
+        );
+        let four = "[tab_items]
+featured = [\"git\", \"file\", \"browser\", \"terminal\"]
+";
+        assert!(parse(four).is_err());
     }
 
     #[test]

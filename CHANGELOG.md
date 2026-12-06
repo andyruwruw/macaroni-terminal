@@ -8,10 +8,14 @@ All notable changes to macaroni are recorded here. The format follows [Keep a Ch
 
 - One-command install and update from a release: `irm …/install.ps1 | iex` on Windows, `curl -fsSL …/install.sh | sh` on macOS (see the README). Each checks the download against the release's new `SHA256SUMS`, installs without admin rights, and restarts a running macaroni with its session; on macOS the first launch no longer needs allowing in Privacy & Security.
 - Rebuild from source without leaving macaroni: in a build installed by `./rebuild`, Rebuild from source (command palette, `rebuild_from_source`) builds your checkout in the background at a lower priority, and the sidebar shows its progress. When it's ready, Restart lists the terminals still running a command before stopping them, then installs the build and restarts with your session. A failed build leaves the running app alone and shows its log.
-- Dev mode (Settings > General, `[developer] dev_mode`), on by default in builds made from a checkout: a button beside the title bar's settings gear rebuilds macaroni from that checkout, then offers to restart into the new build. It's dimmed while a build runs, or when the build doesn't know where its source is.
+- Dev mode (Settings > General, `[developer] dev_mode`), on by default in builds made from a checkout: a button beside the title bar's settings gear rebuilds macaroni from that checkout, then offers to restart into the new build. It's dimmed while a build runs, or when the build doesn't know where its source is. The title bar shows a dimmer "dev" after the app name.
+- Processes tabs (new-tab menu > Processes, or the `processes` action): the commands you keep running for a workspace, each in its own terminal, picked from a list or from tabs along the top. Add, edit and remove them in the tab; they're saved in the folder's `.macaroni/processes.toml`, which you can commit. Each has a "start on open" switch, so dev servers come back when macaroni restarts. A dot shows whether each is running, finished or failed.
 
 ### Changed
 
+- Many more keyboard shortcuts, and room for a programmable keyboard's knobs: F13 to F24 (alone, with Shift or with Ctrl) walk tabs, workspaces and panes, move tabs and workspaces, resize panes, scroll and zoom (see the README). New actions you can bind: tab 1 to 9 and the last tab, every tab in the workspace in turn, next and previous pane, resizing the pane, moving the tab left, right, to the next or previous workspace, a new workspace or a new window, moving the workspace up or down, the last workspace, next and previous window, renaming, pinning and muting the tab or workspace, closing other tabs, and scrolling by line, by page, or to the top or bottom. New defaults on Windows: Alt+1..9 for tabs, Ctrl+Shift+] / [ for panes, Alt+Shift+arrows to resize, Shift+PageUp / PageDown to scroll; macOS has its own.
+- The tab strip's buttons open three featured panels, terminal, browser and processes by default, chosen in Settings > Tabs (`[tab_items] featured`). The `+` after the tabs now opens a menu of everything else (shells, SSH profiles and the other panels) instead of a new terminal.
+- A terminal tab titled with its shell's directory shows it shortened: Git Bash's "MINGW64:/c/Users/me/code" is now "~/code", and "me@host: ~/code" is "~/code". Settings > Tabs (`[tab_items]`) can show the full title (`full_title`), or keep just the user and computer (`title_host`), the shell's environment (`title_system`) or the full home directory (`title_home = false`).
 - Building from source and installing is now `./rebuild` (`cargo xtask rebuild`), since `install.ps1` and `install.sh` install a release.
 
 ### Fixed
@@ -65,6 +69,7 @@ Git, file, agent setup and command history tabs, tmux control mode, panel plugin
 - Terminals are ready sooner after a restart with many tabs: the window no longer freezes while shells start, the tabs you can see start first, and hidden tabs start a few at a time instead of all at once. Keys typed before a terminal has started are sent once it has.
 - VS Code tabs no longer pile up old copies of VS Code: it downloads one per VS Code release (about 600 MB) and kept five, past 3 GB; now only the newest is kept.
 - VS Code tabs can save settings, themes and extensions: the server's data folder no longer clashes with the file that keeps its port.
+- VS Code tabs no longer download a new VS Code (about 600 MB) every week: they keep running the one already downloaded. Settings > Integrations > VS Code shows its version, and Update fetches the newest on the next VS Code tab.
 
 ## [0.1.0-alpha.3] - 2026-11-02
 

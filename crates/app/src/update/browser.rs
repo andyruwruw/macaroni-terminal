@@ -129,7 +129,8 @@ impl App {
             | TabKind::Git
             | TabKind::Tmux
             | TabKind::AgentSetup
-            | TabKind::File => self.blur_page(),
+            | TabKind::File
+            | TabKind::Processes => self.blur_page(),
         }
     }
 

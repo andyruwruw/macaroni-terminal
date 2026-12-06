@@ -422,6 +422,7 @@ impl App {
         match tab.kind {
             TabKind::Terminal(session) => Some(session),
             TabKind::Tmux => self.tmux_focused_pane(tab.id),
+            TabKind::Processes => self.process_session(tab.id),
             TabKind::Browser(_) | TabKind::Git | TabKind::AgentSetup | TabKind::File => None,
         }
     }
@@ -693,7 +694,7 @@ impl App {
                         };
                         let mut item = node(
                             Role::Tab,
-                            &view::tab_title(tab),
+                            &view::tab_title(tab, &self.config.tab_items),
                             &[Action::Click, Action::Focus, Action::ShowContextMenu],
                         );
                         item.set_selected(tab.id == pane.active);
@@ -704,7 +705,7 @@ impl App {
                     }
                     KeyFocus::Add(_) => node(
                         Role::Button,
-                        "New tab",
+                        "New tab menu",
                         &[Action::Click, Action::Focus, Action::ShowContextMenu],
                     ),
                     KeyFocus::Button(_, n) => {
@@ -753,7 +754,7 @@ impl App {
     fn build_content(&self, b: &mut Built, pane: PaneId, tab: TabId) -> Option<NodeId> {
         let t = self.model.tab(tab)?;
         let id = derived(Kind::Content, tab.0, 0);
-        let title = view::tab_title(t);
+        let title = view::tab_title(t, &self.config.tab_items);
         let actions = [Action::Focus, Action::Click];
         let mut content = match t.kind {
             TabKind::Terminal(_) | TabKind::Tmux => {
@@ -776,6 +777,7 @@ impl App {
             TabKind::Browser(_) => node(Role::Document, &format!("Page, {title}"), &actions),
             TabKind::Git => node(Role::Group, &format!("Git, {title}"), &actions),
             TabKind::AgentSetup => node(Role::Group, &title, &actions),
+            TabKind::Processes => node(Role::Group, &title, &actions),
             TabKind::File => node(Role::Document, &format!("File, {title}"), &actions),
         };
         content.set_read_only();

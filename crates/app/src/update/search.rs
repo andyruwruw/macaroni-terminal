@@ -20,7 +20,7 @@ impl App {
     pub(crate) fn open_search(&mut self) -> Task<Message> {
         let target = match self.model.focused_tab().kind {
             TabKind::Terminal(session) => SearchTarget::Terminal(session),
-            TabKind::Tmux => match self.focused_session() {
+            TabKind::Tmux | TabKind::Processes => match self.focused_session() {
                 Some(session) => SearchTarget::Terminal(session),
                 None => return Task::none(),
             },

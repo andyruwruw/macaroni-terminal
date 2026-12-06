@@ -21,9 +21,10 @@ pub use edit::{Value, write_setting, write_ssh};
 pub use plugins::{MAX_INTERVAL, MIN_INTERVAL, Plugin, Position, Run};
 pub use settings::{
     AccessibilitySettings, AgentSettings, BrowserEngine, BrowserSettings, Config, CursorStyle,
-    DeveloperSettings, FileSettings, Follow, FontSettings, LoadError, NotificationSettings,
-    OpenFiles, OpenLinks, SessionSettings, ShellSettings, SshProfile, TEMPLATE, TabItemSettings,
-    TerminalSettings, Trigger, UiTheme, WorkspaceItemSettings, config_dir,
+    DeveloperSettings, FileSettings, Follow, FontSettings, LoadError, MAX_FEATURED,
+    NotificationSettings, OpenFiles, OpenLinks, PANEL_KINDS, SessionSettings, ShellSettings,
+    SshProfile, TEMPLATE, TabItemSettings, TerminalSettings, Trigger, UiTheme,
+    WorkspaceItemSettings, config_dir,
 };
 pub use style::{
     COLORS, ColorSetting, ColorValue, Colors, NumberSetting, SOLID_DEFAULTS, Style, THEME_COLORS,

@@ -267,8 +267,8 @@ pub enum BrowseAction {
     Devtools,
 }
 
-/// What a tab holds: `"terminal"`, `"browser"`, `"git"`, `"tmux"`, `"agent_setup"` or
-/// `"file"`.
+/// What a tab holds: `"terminal"`, `"browser"`, `"git"`, `"tmux"`, `"agent_setup"`, `"file"`
+/// or `"processes"`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TabKind {
@@ -285,6 +285,8 @@ pub enum TabKind {
     AgentSetup,
     /// `"file"`: a file shown as text, rendered Markdown or an image.
     File,
+    /// `"processes"`: a folder's saved commands, each in its own terminal.
+    Processes,
 }
 
 /// The result of [`Call::ReadPage`]: `{"url": ..., "title": ..., "text": "..."}`.

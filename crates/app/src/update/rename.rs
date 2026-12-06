@@ -18,7 +18,10 @@ impl App {
     pub(crate) fn start_rename(&mut self, target: Renaming) -> Task<Message> {
         let name = match target {
             Renaming::Workspace(id) => self.model.workspace(id).map(|w| w.name.clone()),
-            Renaming::Tab(id) => self.model.tab(id).map(view::tab_title),
+            Renaming::Tab(id) => self
+                .model
+                .tab(id)
+                .map(|t| view::tab_title(t, &self.config.tab_items)),
             Renaming::Group(id) => self.model.group(id).map(|g| g.name.clone()),
         };
         let Some(name) = name else {

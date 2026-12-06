@@ -66,6 +66,22 @@ impl Model {
         self.place_new_tab(tab, split);
     }
 
+    /// A new processes tab for `folder`, not yet in any pane.
+    pub(super) fn new_processes_tab(&mut self, folder: &str) -> TabId {
+        let id = TabId(self.next_id());
+        let mut tab = blank_tab(id, TabKind::Processes, None);
+        tab.cwd = Some(folder.to_owned()).filter(|f| !f.trim().is_empty());
+        self.tabs.insert(id, tab);
+        id
+    }
+
+    /// Opens a processes tab for `folder` in the focused pane, or in a new pane on the given
+    /// side of it.
+    pub(super) fn open_processes(&mut self, folder: String, split: Option<Direction>) {
+        let tab = self.new_processes_tab(&folder);
+        self.place_new_tab(tab, split);
+    }
+
     /// A new file tab for `path`, not yet in any pane. Its folder is the file's, so a terminal
     /// opened from it starts there.
     pub(super) fn new_file_tab(&mut self, path: &str) -> TabId {
@@ -307,6 +323,64 @@ impl Model {
         pane.active = pane.tabs[(i + step).rem_euclid(n) as usize];
     }
 
+    /// Activates the focused pane's tab at `index`, or its last for `usize::MAX`
+    /// (`Command::SelectTabIndex`).
+    pub(super) fn select_tab_index(&mut self, index: usize) {
+        let pane_id = self.active_workspace().focused;
+        let pane = self
+            .panes
+            .get_mut(&pane_id)
+            .expect("the focused pane is in the model");
+        let at = if index == usize::MAX {
+            pane.tabs.len() - 1
+        } else {
+            index
+        };
+        if let Some(&tab) = pane.tabs.get(at) {
+            pane.active = tab;
+        }
+    }
+
+    /// Activates the tab `step` places along every tab of the active workspace, in leaf order,
+    /// and focuses its pane (`Command::CycleWorkspaceTab`).
+    pub(super) fn cycle_workspace_tab(&mut self, step: isize) {
+        let ws = self.active_workspace();
+        let tabs: Vec<(PaneId, TabId)> = ws
+            .layout
+            .leaves()
+            .into_iter()
+            .flat_map(|p| self.panes[&p].tabs.iter().map(move |t| (p, *t)))
+            .collect();
+        let current = (ws.focused, self.panes[&ws.focused].active);
+        let at = tabs.iter().position(|t| *t == current).unwrap_or(0) as isize;
+        let (pane, tab) = tabs[(at + step).rem_euclid(tabs.len() as isize) as usize];
+        self.workspace_mut(self.active).focused = pane;
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.active = tab;
+        }
+    }
+
+    /// Moves the focused pane's open tab `step` places along its strip, if the place is there
+    /// and pinned like it (`Command::ShiftTab`).
+    pub(super) fn shift_tab(&mut self, step: isize) {
+        let pane_id = self.active_workspace().focused;
+        let pane = &self.panes[&pane_id];
+        let Some(at) = pane.tabs.iter().position(|t| *t == pane.active) else {
+            return;
+        };
+        let to = at as isize + step;
+        let Some(&other) = usize::try_from(to).ok().and_then(|to| pane.tabs.get(to)) else {
+            return;
+        };
+        if self.tabs[&pane.active].pinned != self.tabs[&other].pinned {
+            return;
+        }
+        let to = to as usize;
+        if let Some(p) = self.panes.get_mut(&pane_id) {
+            p.tabs.swap(at, to);
+        }
+    }
+
     /// Moves a running tab to another place; see [`MoveTo`]. Pointless moves are ignored, as is
     /// a tab that doesn't exist. Emits nothing.
     pub(super) fn move_tab(&mut self, tab: TabId, to: MoveTo) {
@@ -437,7 +511,11 @@ impl Model {
             match tab.kind {
                 TabKind::Terminal(session) => effects.push(Effect::KillSession(session)),
                 TabKind::Browser(browser) => effects.push(Effect::CloseBrowser(browser)),
-                TabKind::Git | TabKind::Tmux | TabKind::AgentSetup | TabKind::File => {}
+                TabKind::Git
+                | TabKind::Tmux
+                | TabKind::AgentSetup
+                | TabKind::File
+                | TabKind::Processes => {}
             }
         }
     }

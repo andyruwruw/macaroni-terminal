@@ -74,8 +74,9 @@ impl App {
             .filter(|now| !open.contains(now))
             .map(|(pane, _)| pane)
             .collect();
+        let processes = self.processes_sync();
         let task = Task::batch(
-            [task, tmux]
+            [task, tmux, processes]
                 .into_iter()
                 .chain(changed.into_iter().map(|pane| self.reveal_tab(pane))),
         );
@@ -169,6 +170,11 @@ impl App {
             }));
             let tab = self.model.focused_tab().id;
             tasks.push(self.agent_update(tab, crate::view::agent_tab::AgentMessage::Refresh));
+        } else if let Some(folder) = saved.processes.clone() {
+            tasks.push(self.apply(Command::OpenProcesses {
+                folder,
+                split: None,
+            }));
         } else if let Some(path) = saved.file.clone() {
             tasks.push(self.apply(Command::OpenFile { path, split: None }));
             let tab = self.model.focused_tab().id;
@@ -250,6 +256,7 @@ impl App {
         let mut saved = session::Saved {
             sidebar: Some(self.sidebar),
             file_tree: self.file_tree,
+            processes_tabs: self.processes_as_tabs,
             ..session::capture(
                 &self.model,
                 &self.restored,

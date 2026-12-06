@@ -23,6 +23,7 @@ pub mod file_tree;
 pub mod git_tab;
 pub mod icon_picker;
 pub mod palette;
+pub mod processes_tab;
 pub mod rebuild;
 mod tmux_tab;
 pub mod worktree_dialog;
@@ -357,7 +358,7 @@ impl App {
             Dragged::Tab(tab) => self
                 .model
                 .tab(tab)
-                .map(|t| (tabs::tab_icon(t), tab_title(t))),
+                .map(|t| (tabs::tab_icon(t), tab_title(t, &self.config.tab_items))),
             Dragged::Workspace(ws) => self
                 .model
                 .workspace(ws)
