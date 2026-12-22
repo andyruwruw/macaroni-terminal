@@ -174,8 +174,8 @@ impl App {
     }
 
     /// Asks a newly opened window for its native handle and scale factor. On Windows, also
-    /// hooks it to start drags safely and hold DPI changes back during a move (`move_loop`);
-    /// that has to happen in `window::run`, on the event loop's thread, which owns the window.
+    /// hooks it to start drags safely and hold DPI changes back during a move (`move_loop`),
+    /// and to notice the session ending (`session_end`); that has to happen in `window::run`, on the event loop's thread, which owns the window.
     pub(crate) fn window_opened(&mut self, id: window::Id) -> Task<Message> {
         let ui = self.ui_scale();
         Task::batch([
@@ -184,6 +184,7 @@ impl App {
                 #[cfg(windows)]
                 if let Some(handle) = handle {
                     move_loop::install(handle);
+                    crate::session_end::install(handle);
                 }
                 // As soon as it's open, so screen readers find it from the start.
                 if let Some(handle) = handle {

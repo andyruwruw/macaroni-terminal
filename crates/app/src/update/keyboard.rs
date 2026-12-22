@@ -342,7 +342,7 @@ impl App {
             }
             KeyFocus::NewWorkspace => self.apply(Command::NewWorkspace),
             KeyFocus::Tab(tab) => self.apply(Command::SelectTab(tab)),
-            KeyFocus::Add(pane) => self.open_focus_menu(KeyFocus::Add(pane)),
+            KeyFocus::Add(pane) => self.apply_all(vec![Command::FocusPane(pane), Command::NewTab]),
             KeyFocus::Button(pane, n) => {
                 match self
                     .strip_buttons(pane)

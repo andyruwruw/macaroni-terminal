@@ -678,8 +678,7 @@ fn tab_scroller<'a>(
     .into()
 }
 
-/// The `+` box after a pane's tabs: a menu of what to open, under it on a click or at the
-/// cursor on a right-click.
+/// The `+` box after a pane's tabs: a new terminal, or on right-click a menu of what to open.
 fn new_tab_button<'a>(c: Chrome, pane: PaneId) -> Element<'a, Message> {
     // Flush, like a tab that isn't open: a pane border taller, its bottom border on the card's.
     let hang = if tabs_flush(c) {
@@ -693,7 +692,7 @@ fn new_tab_button<'a>(c: Chrome, pane: PaneId) -> Element<'a, Message> {
             AddBox::Tab,
             Length::Fixed(c.s.tabs.height),
             c.s.tabs.height + hang,
-            Message::NewTabMenu(pane),
+            Message::Commands(vec![Command::FocusPane(pane), Command::NewTab]),
         ),
         move |at| Message::MenuOpen(MenuTarget::NewTab(pane), at),
     )

@@ -86,6 +86,8 @@ mod rebuild;
 mod restore;
 mod right_click;
 mod session;
+#[cfg(windows)]
+mod session_end;
 mod shell_title;
 mod side_line;
 mod sounds;
@@ -173,6 +175,8 @@ fn main() -> iced::Result {
     // After the helper check, so a Chromium process never replaces the app's crash log.
     crash::log_panics();
     notifications::register();
+    #[cfg(windows)]
+    session_end::register();
     fonts::load();
     // A daemon, which can have any number of windows; it only exits through `App::exit`.
     let result = iced::daemon(App::new, App::update, App::view)
@@ -928,7 +932,6 @@ impl App {
             Message::NewTabWith(pane, index) => self.new_tab_with(pane, index),
             Message::NewSshTab(pane, index) => self.new_ssh_tab(pane, index),
             Message::NewBrowserIn(pane) => self.new_browser_in(pane),
-            Message::NewTabMenu(pane) => self.open_focus_menu(state::KeyFocus::Add(pane)),
             Message::OpenVsCode(pane) => self.open_vscode_in(pane),
             Message::VsCodeTab(pane) => self.vscode_tab(pane),
             Message::VsCodeReady(listening) => self.vscode_ready(listening),

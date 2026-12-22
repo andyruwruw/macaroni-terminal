@@ -246,6 +246,12 @@ impl App {
         if !self.config.session.restore || self.ran_program {
             return;
         }
+        // Windows is ending every program; shells that end first close their tabs, which
+        // mustn't reach the file.
+        #[cfg(windows)]
+        if crate::session_end::ending() {
+            return;
+        }
         let due = self
             .session_saved
             .is_none_or(|at| at.elapsed() >= SESSION_SAVE_INTERVAL);

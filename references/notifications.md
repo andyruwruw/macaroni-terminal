@@ -42,7 +42,7 @@ Text is capped and stripped of control characters; a lone title becomes the body
 
 ## UI
 
-Attention color is `theme::Chrome.attention`. The pane ring (`view/panes.rs`) wins over the focus outline and sits inside the card's padding so it never resizes the terminal. The tab icon (`view/tabs.rs`) and workspace icon (`view/sidebar.rs`) become a bell; the sidebar detail shows the newest notice.
+Attention color is `theme::Chrome.attention`. The pane ring (`view/panes.rs`) wins over the focus outline and sits inside the card's padding so it never resizes the terminal. The tab icon (`view/tabs.rs`) becomes a bell; a workspace keeps its icon and shows a bell mark beside its close button (`workspace_status` in `view/sidebar.rs`, the tile's bottom-right corner in the compact sidebar), where an agent's sparkles go otherwise; the sidebar detail shows the newest notice.
 
 ## Invariants and traps
 

@@ -417,8 +417,6 @@ pub(crate) enum Message {
     Nav(BrowserId, Nav),
     /// The new-tab menu's "Browser": opens the home page in a new tab in the pane.
     NewBrowserIn(PaneId),
-    /// Opens the new tab menu under the pane's `+` button.
-    NewTabMenu(PaneId),
     /// Opens the pane's directory in VS Code.
     OpenVsCode(PaneId),
     /// Opens VS Code for the web in a browser tab in the pane, at its directory.

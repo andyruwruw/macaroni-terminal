@@ -705,7 +705,7 @@ impl App {
                     }
                     KeyFocus::Add(_) => node(
                         Role::Button,
-                        "New tab menu",
+                        "New tab",
                         &[Action::Click, Action::Focus, Action::ShowContextMenu],
                     ),
                     KeyFocus::Button(_, n) => {

@@ -657,7 +657,7 @@ impl App {
             * ghost;
         let notice = self.model.workspace_notice(ws.id).is_some();
         let agent = self.workspace_agent(ws);
-        let (glyph, glyph_color, glyph_fade) = workspace_glyph(c, ws, notice, agent, fade, ghost);
+        let (glyph, glyph_color) = workspace_glyph(c, ws);
         let drop_here = matches!(
             self.drop_target(),
             Some((DropTarget::Workspace(target), _)) if target == ws.id
@@ -672,7 +672,7 @@ impl App {
             glyph,
             c.s.workspaces.icon_size,
             glyph_color,
-            glyph_fade,
+            fade,
         ))
         .center(tile_size)
         .style(move |_| container::Style {
@@ -700,8 +700,18 @@ impl App {
                 }))
             .x(tile_size - close_size)
         });
+        // Bottom right, clear of the close button's corner.
+        let status = workspace_status(c, notice, agent).map(|(glyph, color)| {
+            pin(container(icon(glyph, close_icon, color).opacity(ghost)).padding(close_pad))
+                .x(tile_size - close_size)
+                .y(tile_size - close_size)
+        });
         let tile = tooltip(
-            stack![tile].push(close).width(tile_size).height(tile_size),
+            stack![tile]
+                .push(status)
+                .push(close)
+                .width(tile_size)
+                .height(tile_size),
             name_tip(c, ws.name.clone()),
             tooltip::Position::Right,
         );
@@ -767,9 +777,8 @@ impl App {
         } else {
             (title, detail, badge)
         };
-        let (glyph, glyph_color, glyph_fade) = workspace_glyph(c, ws, notice, agent, fade, ghost);
-
-        let glyph = draw_glyph(glyph, c.s.workspaces.icon_size, glyph_color, glyph_fade);
+        let (glyph, glyph_color) = workspace_glyph(c, ws);
+        let glyph = draw_glyph(glyph, c.s.workspaces.icon_size, glyph_color, fade);
         // Without its tile's background the icon is just a glyph, so it goes on the first line
         // (centered on it, in a tile-wide box so it stays where the tile was) rather than
         // centered between the lines, where it would sit below the name.
@@ -817,6 +826,11 @@ impl App {
             lines = lines.push(line(size, text.into()));
         }
         let mark = |glyph| icon(glyph, c.s.workspaces.mark_size, c.faint).opacity(fade);
+        // The status mark shows even when narrow, since it's the only place the state appears
+        // there; it fades only while dragged, so a waiting workspace stays easy to spot.
+        let status = workspace_status(c, notice, agent).map(|(glyph, color)| {
+            icon(glyph, c.s.workspaces.mark_size, color).opacity(ghost)
+        });
         let marks = row![]
             .push((items.status_icons && !narrow && ws.muted).then(|| mark(Icon::BellOff)))
             .push((items.status_icons && !narrow && ws.pinned).then(|| mark(Icon::Pin)))
@@ -838,6 +852,7 @@ impl App {
                     .size(c.s.workspaces.badge_size)
                     .color(dim(c.faint))
             }))
+            .push(status)
             .push((items.close_button && !narrow).then(|| {
                 faded_icon_button(
                     c,
@@ -1054,26 +1069,21 @@ fn workspace_detail(
     (detail, tone.get())
 }
 
-/// A workspace's icon, its color and opacity: a waiting notification shows over everything; an
-/// agent over the default icon only.
-fn workspace_glyph(
-    c: Chrome,
-    ws: &Workspace,
-    notice: bool,
-    agent: Option<&Agent>,
-    fade: f32,
-    ghost: f32,
-) -> (Glyph, Color, f32) {
-    match (notice, agent) {
-        (true, _) => (Icon::Bell.into(), c.attention, ghost),
-        (false, Some(agent)) if ws.icon.is_none() => {
-            (Icon::Sparkles.into(), agent_line(c, agent).1, ghost)
-        }
-        _ => (
-            workspace_icon(ws.icon.as_deref()),
-            workspace_color(ws.color.as_deref()).unwrap_or(c.text),
-            fade,
-        ),
+/// A workspace's icon (its chosen one or the default) and its color.
+fn workspace_glyph(c: Chrome, ws: &Workspace) -> (Glyph, Color) {
+    (
+        workspace_icon(ws.icon.as_deref()),
+        workspace_color(ws.color.as_deref()).unwrap_or(c.text),
+    )
+}
+
+/// The mark beside a workspace's close button saying what's going on in it: a bell for a waiting
+/// notification, else sparkles in the agent's state color, else nothing.
+fn workspace_status(c: Chrome, notice: bool, agent: Option<&Agent>) -> Option<(Icon, Color)> {
+    if notice {
+        Some((Icon::Bell, c.attention))
+    } else {
+        agent.map(|agent| (Icon::Sparkles, agent_line(c, agent).1))
     }
 }
 

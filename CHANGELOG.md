@@ -14,8 +14,9 @@ All notable changes to macaroni are recorded here. The format follows [Keep a Ch
 ### Changed
 
 - Many more keyboard shortcuts, and room for a programmable keyboard's knobs: F13 to F24 (alone, with Shift or with Ctrl) walk tabs, workspaces and panes, move tabs and workspaces, resize panes, scroll and zoom (see the README). New actions you can bind: tab 1 to 9 and the last tab, every tab in the workspace in turn, next and previous pane, resizing the pane, moving the tab left, right, to the next or previous workspace, a new workspace or a new window, moving the workspace up or down, the last workspace, next and previous window, renaming, pinning and muting the tab or workspace, closing other tabs, and scrolling by line, by page, or to the top or bottom. New defaults on Windows: Alt+1..9 for tabs, Ctrl+Shift+] / [ for panes, Alt+Shift+arrows to resize, Shift+PageUp / PageDown to scroll; macOS has its own.
-- The tab strip's buttons open three featured panels, terminal, browser and processes by default, chosen in Settings > Tabs (`[tab_items] featured`). The `+` after the tabs now opens a menu of everything else (shells, SSH profiles and the other panels) instead of a new terminal.
+- The tab strip's buttons open three featured panels, terminal, browser and processes by default, chosen in Settings > Tabs (`[tab_items] featured`). Right-clicking the `+` after the tabs opens a menu of everything else (shells, SSH profiles and the other panels); clicking it opens a new terminal.
 - A terminal tab titled with its shell's directory shows it shortened: Git Bash's "MINGW64:/c/Users/me/code" is now "~/code", and "me@host: ~/code" is "~/code". Settings > Tabs (`[tab_items]`) can show the full title (`full_title`), or keep just the user and computer (`title_host`), the shell's environment (`title_system`) or the full home directory (`title_home = false`).
+- A workspace always shows its own icon (the default terminal or the one you picked), in its color. A waiting notification's bell and a running agent's sparkles no longer replace it; they show beside the close button, or in the icon's corner in a narrow sidebar.
 - Building from source and installing is now `./rebuild` (`cargo xtask rebuild`), since `install.ps1` and `install.sh` install a release.
 
 ### Fixed
@@ -23,6 +24,7 @@ All notable changes to macaroni are recorded here. The format follows [Keep a Ch
 - Pasting at a Git Bash prompt is instant. It took about a second per ten characters, and long pastes never seemed to finish, because Git Bash reads typed input one character at a time with a delay on each. Git Bash started by macaroni now reads the clipboard itself when you paste at its prompt. Pasting into a program running in Git Bash is unchanged.
 - Git Bash keeps its command history (the up arrow) across tabs closing and macaroni restarting. Bash only saves it when it exits by itself, which a closed terminal on Windows never lets it do, so nothing typed was kept. Each command is now saved as it runs.
 - On macOS and Linux, a quick command no longer looks like it's still running after it ends, in the terminal and in the processes tab. Its start and end often arrive together, and the end was handled first.
+- On Windows, restarting, shutting down or signing out with macaroni open no longer loses terminal tabs. Windows ended some shells before macaroni, each closed its tab, and the session was saved without them. macaroni now hears that Windows is ending before its shells do and stops saving from then on.
 - On Windows, macaroni no longer reopens as a window only as big as its title bar buttons. Quitting while it was minimized saved the minimized size.
 
 ## [0.1.0-alpha.4] - 2026-11-09
